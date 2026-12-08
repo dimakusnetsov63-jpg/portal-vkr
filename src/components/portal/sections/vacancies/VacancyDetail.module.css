@@ -415,3 +415,39 @@
 .passportMetric strong { font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .passportMeta { color: var(--text-2); font-size: var(--fs-xs); line-height: var(--lh-loose); }
 @media(max-width: 700px) { .passportMetrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .passportFilters { grid-template-columns: 1fr; } }
+
+/* Component-width layout: viewport width alone ignores the portal sidebar. */
+.detail, .body, .content, .head, .headMain, .headActions,
+.passport, .passportHead, .passportFilters, .passportMetrics,
+.passportMetric, .systemSection, .systemSectionBody, .fieldRow,
+.fieldEditRow, .attachments, .attachmentList { min-width: 0; max-width: 100%; }
+.headMain { flex: 1 1 200px; }
+.headActions { flex: 0 1 auto; }
+.headActions > button { max-width: 100%; }
+.title, .passportTitle, .passportMeta, .fieldLabel,
+.richText, .attachmentList li, .systemSectionTitle { overflow-wrap: anywhere; }
+.inPageSearch { min-width: 0; width: 100%; }
+.inPageSearch input { width: 0; min-width: 0; }
+.anchorNav { min-width: 0; width: 100%; align-items: stretch; }
+.anchorItem { max-width: 100%; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.passportFilters label { min-width: 0; }
+.passportHead > button { max-width: 100%; }
+.passportMetrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.passportMetric strong { line-height: var(--lh-tight); }
+.linkPill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.attachmentList li { flex-wrap: wrap; }
+.attachmentList a { min-width: 0; overflow-wrap: anywhere; }
+.fieldEditRow textarea, .fieldEditRow input, .fieldEditRow select { min-width: 0; max-width: 100%; }
+@container vacancy-detail (max-width: 580px) {
+  .passportFilters { grid-template-columns: minmax(0, 1fr); }
+  .passportMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .headActions { width: 100%; }
+  .headActions > button { flex: 0 1 auto; }
+  .passport { padding: var(--sp-3); }
+  .anchorItem { font-size: var(--fs-xs); padding: var(--sp-2); }
+  .fieldTypeSelect { width: 100%; }
+}
+@container vacancy-detail (max-width: 300px) {
+  .passportMetrics { grid-template-columns: minmax(0, 1fr); }
+  .passportHead > button { width: 100%; }
+}

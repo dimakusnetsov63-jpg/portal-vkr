@@ -94,27 +94,32 @@ export function VacanciesSection() {
         Рабочая база знаний рекрутера: условия вакансий, актуальные ставки и инструкции по проектам.
       </PageHead>
 
+      <div className={styles.workspace}>
       <div className={styles.layout}>
         <div className={`${primitives.panel} ${styles.listPanel}`}>
           <div className={styles.toolbar}>
+            <div className={styles.toolbarHead}>
+              <h3>Проекты</h3>
+              {canEditVacancies && (
+                <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+                  <Icon name="plus" size={14} />
+                  Добавить
+                </Button>
+              )}
+            </div>
             <div className={`${primitives.searchField} ${styles.searchFieldFull}`}>
               <Icon name="search" size={16} />
               <input
                 type="text"
-                placeholder="Поиск по вакансии, разделу, полю…"
+                aria-label="Поиск по проектам"
+                placeholder="Найти проект…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            {canEditVacancies && (
-              <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
-                <Icon name="plus" size={14} />
-                Добавить
-              </Button>
-            )}
           </div>
 
-          <div className={`${primitives.pillTabs} ${primitives.pillTabsInline}`}>
+          <div className={`${primitives.pillTabs} ${styles.statusTabs}`}>
             <button
               className={`${primitives.pillTabButton} ${!showArchived ? primitives.pillTabButtonActive : ""}`}
               onClick={() => setShowArchived(false)}
@@ -175,6 +180,8 @@ export function VacanciesSection() {
             />
           )}
         </div>
+      </div>
+
       </div>
 
       {modalOpen && <AddVacancyProjectModal onClose={() => setModalOpen(false)} onSubmit={addVacancyProject} />}
