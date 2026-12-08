@@ -1027,6 +1027,7 @@ export type Database = {
           schedule: string | null
           shift_hours: number
           shifts_per_month: number | null
+          shifts_per_week: number | null
           sort_order: number
           surcharge_per_shift: number | null
           unit: string
@@ -1052,6 +1053,7 @@ export type Database = {
           schedule?: string | null
           shift_hours?: number
           shifts_per_month?: number | null
+          shifts_per_week?: number | null
           sort_order?: number
           surcharge_per_shift?: number | null
           unit?: string
@@ -1077,6 +1079,7 @@ export type Database = {
           schedule?: string | null
           shift_hours?: number
           shifts_per_month?: number | null
+          shifts_per_week?: number | null
           sort_order?: number
           surcharge_per_shift?: number | null
           unit?: string

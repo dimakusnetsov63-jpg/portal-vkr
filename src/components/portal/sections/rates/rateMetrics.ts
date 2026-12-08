@@ -71,7 +71,7 @@ export function incomePerShift(rate: RateRow): number {
 
 /** `null`, если у графика нет регулярной кадансации (`flexible`/`parttime`) — «доход в неделю» здесь неопределён, а не 0. */
 export function incomePerWeek(rate: RateRow): number | null {
-  const shifts = shiftsPerWeek((rate.schedule as RateSchedule | null) ?? null);
+  const shifts = rate.shifts_per_week ?? shiftsPerWeek((rate.schedule as RateSchedule | null) ?? null);
   return shifts === null ? null : incomePerShift(rate) * shifts;
 }
 
