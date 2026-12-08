@@ -23,6 +23,7 @@ export type PortalPage =
   | "vacancies"
   | "rates"
   | "knowledge"
+  | "staff"
   | "quality"
   | "marketing"
   | "analytics"

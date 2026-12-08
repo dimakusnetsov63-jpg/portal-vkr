@@ -39,6 +39,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      staff_directory: {
+        Row: { employee_key:string; full_name:string; telegram:string; phone:string; email:string; projects:string[]; updated_at:string }
+        Insert: { employee_key:string; full_name:string; telegram?:string; phone?:string; email?:string; projects?:string[]; updated_at?:string }
+        Update: { employee_key?:string; full_name?:string; telegram?:string; phone?:string; email?:string; projects?:string[]; updated_at?:string }
+        Relationships: []
+      }
+      staff_schedule_months: {
+        Row: { month:string; roster:Json; source_metrics:Json; source_url:string; recruiter_quota:number; manager_quota:number; reserve:number; updated_at:string }
+        Insert: { month:string; roster?:Json; source_metrics?:Json; source_url?:string; recruiter_quota?:number; manager_quota?:number; reserve?:number; updated_at?:string }
+        Update: { month?:string; roster?:Json; source_metrics?:Json; source_url?:string; recruiter_quota?:number; manager_quota?:number; reserve?:number; updated_at?:string }
+        Relationships: []
+      }
       knowledge_materials: {
         Row: { id: string; title: string; category: string; project: string; project_option_id: string | null; body: string; source_url: string; source_note: string; archived: boolean; created_at: string; updated_at: string }
         Insert: { id?: string; title: string; category: string; project?: string; project_option_id?: string | null; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }

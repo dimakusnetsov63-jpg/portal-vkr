@@ -10,6 +10,7 @@ import { OverviewSection } from "@/components/portal/sections/OverviewSection";
 import { DemandSection } from "@/components/portal/sections/demand";
 import { AddressesSection, AddressDrawer } from "@/components/portal/sections/addresses";
 import { CandidatesSection, RealCandidateDrawer } from "@/components/portal/sections/candidates";
+import { StaffSection } from "@/components/portal/sections/staff/StaffSection";
 import { KnowledgeSection } from "@/components/portal/sections/knowledge/KnowledgeSection";
 import { VacanciesSection } from "@/components/portal/sections/vacancies";
 import { RatesSection, RateDrawer } from "@/components/portal/sections/rates";
@@ -52,6 +53,8 @@ function ActiveSection() {
       return <CandidatesSection />;
     case "vacancies":
       return <VacanciesSection />;
+    case "staff":
+      return <StaffSection />;
     case "knowledge":
       return <KnowledgeSection />;
     case "rates":
