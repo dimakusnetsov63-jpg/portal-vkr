@@ -5,9 +5,11 @@ import { PageHead } from "@/components/portal/ui/PageHead";
 import { Icon } from "@/components/portal/ui/Icon";
 import { Button } from "@/components/portal/ui/Button";
 import { createClient } from "@/lib/supabase/client";
-import { CATEGORIES, paragraphs, searchMaterials, type Material } from "./knowledgeModel";
+import { CATEGORIES, searchMaterials, type Material } from "./knowledgeModel";
 import styles from "./KnowledgeSection.module.css";
 import { ScriptWorkspace } from "./ScriptWorkspace";
+import { StructuredMaterial } from "./StructuredMaterial";
+import { CATEGORY_DETAILS, materialCount } from "./structuredMaterial";
 
 type Draft = Pick<Material,"title"|"category"|"project"|"project_option_id"|"body"|"source_url"|"source_note"|"archived">;
 const blank: Draft = {title:"",category:"scripts",project:"",project_option_id:null,body:"",source_url:"",source_note:"",archived:false};
@@ -22,7 +24,6 @@ export function KnowledgeSection() {
  const [project,setProject]=useState("");
  const [archive,setArchive]=useState(false);
  const [selectedId,setSelectedId]=useState("");
- const [find,setFind]=useState("");
  const [draft,setDraft]=useState<Draft|null>(null);
  const [editingId,setEditingId]=useState<string|null>(null);
  const [saving,setSaving]=useState(false);
@@ -48,7 +49,7 @@ export function KnowledgeSection() {
  const projects=useMemo(()=>[...new Set(resolvedRows.filter(r=>r.archived===archive&&(!category||r.category===category)).map(r=>r.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru")),[resolvedRows,archive,category]);
  const filtered=useMemo(()=>searchMaterials(resolvedRows,q,category,project,archive).sort((a,b)=>category==="scripts"?a.project.localeCompare(b.project,"ru")||a.title.localeCompare(b.title,"ru"):a.title.localeCompare(b.title,"ru")),[resolvedRows,q,category,project,archive]);
  const selected=filtered.find(r=>r.id===selectedId)??filtered[0];
- const reset=()=>{setQ("");setCategory("");setProject("");setFind("");};
+ const reset=()=>{setQ("");setCategory("");setProject("");};
  function startEdit(row?:Material){setEditingId(row?.id??null);setDraft(row?{title:row.title,category:row.category,project:row.project,project_option_id:row.project_option_id,body:row.body,source_url:row.source_url,source_note:row.source_note,archived:row.archived}:{...blank,archived:archive});}
  function field<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>d?{...d,[key]:value}:null);}
  async function save(){
@@ -66,8 +67,6 @@ export function KnowledgeSection() {
    }catch{pushToast("Не удалось сохранить материал","error");}finally{setSaving(false);}
  }
  async function copy(body:string){try{await navigator.clipboard.writeText(body);pushToast("Текст скопирован");}catch{pushToast("Не удалось скопировать текст","error");}}
- const lines=selected?paragraphs(selected.body):[];
- const matching=find.trim()?lines.filter(t=>t.toLowerCase().includes(find.trim().toLowerCase())):lines;
  const vacancyTitle=selected?.project==="Бургер кинг Россия"?"Бургер Кинг":selected?.project;
  const vacancy=can("vacancies")?vacancyProjects.find(v=>!v.archived_at&&v.title.trim().toLowerCase()===vacancyTitle?.trim().toLowerCase()):undefined;
  return <>
@@ -76,19 +75,19 @@ export function KnowledgeSection() {
  <div className={styles.hero}>
  <div><span className={styles.eyebrow}>РАБОЧАЯ БИБЛИОТЕКА</span><h2>Вся информация для рекрутера</h2><p>Поиск по текстам, проектам и категориям. Архивные версии отделены от основного списка.</p></div>
  {editAllowed&&<Button onClick={()=>startEdit()} variant="primary"><Icon name="plus" size={16}/>Добавить материал</Button>}
- <label className={styles.search}><Icon name="search"/><input aria-label="Поиск в базе знаний" placeholder="Найти скрипт, правило, вопрос…" value={q} onChange={e=>{setQ(e.target.value);setFind("");}}/></label>
+ <label className={styles.search}><Icon name="search"/><input aria-label="Поиск в базе знаний" placeholder="Найти скрипт, правило, вопрос…" value={q} onChange={e=>{setQ(e.target.value);}}/></label>
  </div>
  <div className={styles.categories}>
- {CATEGORIES.map(([id,label])=><button type="button" key={id} aria-pressed={category===id} className={category===id?styles.active:""} onClick={()=>{setCategory(category===id?"":id);setProject("");setFind("");}}><Icon name={id==="scripts"||id==="objections"||id==="messages"?"message":id==="training"?"graduation":id==="rules"?"shield":"file"} size={19}/><strong>{label}</strong><small>{rows.filter(r=>r.archived===archive&&r.category===id).length} материалов</small></button>)}
+ {CATEGORIES.map(([id,label])=><button type="button" key={id} aria-pressed={category===id} className={category===id?styles.active:""} onClick={()=>{setCategory(category===id?"":id);setProject("");}}><Icon name={id==="scripts"||id==="objections"||id==="messages"?"message":id==="training"?"graduation":id==="rules"?"shield":"file"} size={19}/><strong>{label}</strong><small>{CATEGORY_DETAILS[id].intro}</small><span className={styles.count}>{materialCount(rows.filter(r=>r.archived===archive&&r.category===id).length)}</span></button>)}
  </div>
  <div className={styles.filters}>
- <div className={styles.toggle}><button type="button" aria-pressed={!archive} className={!archive?styles.active:""} onClick={()=>{setArchive(false);setProject("");setFind("");}}>Основные</button><button type="button" aria-pressed={archive} className={archive?styles.active:""} onClick={()=>{setArchive(true);setProject("");setFind("");}}>Архив</button></div>
- <select aria-label="Фильтр по проекту" value={project} onChange={e=>{setProject(e.target.value);setFind("");}}><option value="">Все проекты</option>{projects.map(p=><option key={p}>{p}</option>)}</select>
- <span>{filtered.length} материалов</span><Button variant="ghost" size="sm" onClick={reset}>Сбросить</Button>
+ <div className={styles.toggle}><button type="button" aria-pressed={!archive} className={!archive?styles.active:""} onClick={()=>{setArchive(false);setProject("");}}>Основные</button><button type="button" aria-pressed={archive} className={archive?styles.active:""} onClick={()=>{setArchive(true);setProject("");}}>Архив</button></div>
+ <select aria-label="Фильтр по проекту" value={project} onChange={e=>{setProject(e.target.value);}}><option value="">Все проекты</option>{projects.map(p=><option key={p}>{p}</option>)}</select>
+ <span>{materialCount(filtered.length)}</span><Button variant="ghost" size="sm" onClick={reset}>Сбросить</Button>
  </div>
  {loading?<p>Загрузка базы знаний…</p>:error?<div className={styles.notice}>{error} <Button onClick={()=>setReload(n=>n+1)}>Повторить</Button></div>:<div className={styles.layout}>
  <aside className={styles.list} aria-label="Материалы">
- {filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);setFind("");}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{r.body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
+ {filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{r.body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
  </aside>
  <article className={styles.reader}>
  {selected?<><div className={styles.readerHead}><div><span className={styles.eyebrow}>{CATEGORIES.find(([id])=>id===selected.category)?.[1]}{selected.project?" · "+selected.project:""}</span><h2>{selected.title}</h2></div><div className={styles.actions}>{selected.body&&selected.category!=="scripts"&&<Button size="sm" variant="default" onClick={()=>copy(selected.body)}>Копировать текст</Button>}{vacancy&&selected.category==="scripts"&&<Button size="sm" onClick={()=>{openVacancyProjectDrawer(vacancy.id);goto("vacancies");}}>Условия вакансии</Button>}{editAllowed&&<Button size="sm" onClick={()=>startEdit(selected)}>Редактировать</Button>}</div></div>
@@ -96,8 +95,7 @@ export function KnowledgeSection() {
  {selected.source_note&&<p className={styles.meta}>{selected.source_note}</p>}
  <p className={styles.meta}>Информация из внутреннего источника. Проверяйте актуальность условий и нормативов.</p>
  {selected.source_url.startsWith("https://")&&<a className={styles.link} href={selected.source_url} target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>}
- {selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<><label className={styles.search}><Icon name="search" size={16}/><input aria-label="Поиск внутри материала" value={find} onChange={e=>setFind(e.target.value)} placeholder="Найти в этом материале…"/></label>
- <div className={styles.body}>{matching.length?matching.map((line,i)=><p key={i}>{line}</p>):<p>Совпадений не найдено.</p>}</div></>:<p className={styles.empty}>Полный текст не импортирован. Используйте ссылку на исходный материал.</p>}
+ {selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<StructuredMaterial key={selected.id+":"+selected.updated_at} material={selected} onCopy={copy}/>:<p className={styles.empty}>Этот материал хранится во внешнем источнике. Откройте оригинал по ссылке выше.</p>}
  </>:<p className={styles.empty}>Выберите материал слева.</p>}
  </article>
  </div>}
