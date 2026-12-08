@@ -39,6 +39,7 @@ function makeRate(overrides: Partial<RateRow> = {}): RateRow {
     pieces_per_shift: null,
     rate_shift: null,
     shift_hours: 12,
+    shifts_per_month: null,
     surcharge_per_shift: null,
     schedule: null,
     extras: [],

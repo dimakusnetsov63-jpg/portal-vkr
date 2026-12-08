@@ -47,6 +47,7 @@ function makeRate(overrides: Partial<RateRow> = {}): RateRow {
     pieces_per_shift: null,
     rate_shift: null,
     shift_hours: 12,
+    shifts_per_month: null,
     surcharge_per_shift: null,
     schedule: null,
     extras: [],
@@ -126,6 +127,14 @@ describe("incomePerShift", () => {
 });
 
 describe("incomePerWeek / incomePerMonth", () => {
+  it("uses explicit monthly shift count without changing weekly income", () => {
+    const rate = makeRate({ rate_hour: 225, shift_hours: 11, surcharge_per_shift: 2475, schedule: "6/1", shifts_per_month: 24 });
+    expect(incomePerShift(rate)).toBe(4950);
+    expect(incomePerWeek(rate)).toBe(29700);
+    expect(incomePerMonth(rate)).toBe(118800);
+    expect(incomePerMonth({ ...rate, shifts_per_month: null })).toBe(128700);
+    expect(calculateRateMetrics([{ rate, card: makeCard() }]).avgMonthIncome).toBe(118800);
+  });
   it("is null when the schedule has no regular cadence", () => {
     expect(incomePerWeek(makeRate({ schedule: "flexible" }))).toBeNull();
     expect(incomePerWeek(makeRate({ schedule: null }))).toBeNull();

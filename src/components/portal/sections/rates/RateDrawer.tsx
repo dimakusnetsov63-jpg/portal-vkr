@@ -33,6 +33,7 @@ type RateDraft = {
   pieces_per_shift: string;
   rate_shift: string;
   shift_hours: string;
+  shifts_per_month: string;
   surcharge_per_shift: string;
   schedule: RateSchedule | "";
   comment: string;
@@ -69,6 +70,7 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
     saveRateCard,
     deleteRateCardRecord,
     listOptions,
+    pushToast,
   } = usePortal();
 
   const rate = rateId ? rates.find((r) => r.id === rateId) : undefined;
@@ -105,6 +107,7 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
       pieces_per_shift: rate.pieces_per_shift === null ? "" : String(rate.pieces_per_shift),
       rate_shift: rate.rate_shift === null ? "" : String(rate.rate_shift),
       shift_hours: String(rate.shift_hours),
+      shifts_per_month: rate.shifts_per_month == null ? "" : String(rate.shifts_per_month),
       surcharge_per_shift: rate.surcharge_per_shift === null ? "" : String(rate.surcharge_per_shift),
       schedule: (rate.schedule as RateSchedule | null) ?? "",
       comment: rate.comment ?? "",
@@ -161,6 +164,11 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
   async function handleSaveRate() {
     if (!rate || !rateDraft) return;
     if (!rateDraft.position.trim()) return;
+    const monthlyShifts = toNumOrNull(rateDraft.shifts_per_month);
+    if (rateDraft.shifts_per_month.trim() && (monthlyShifts === null || !Number.isInteger(monthlyShifts) || monthlyShifts < 1 || monthlyShifts > 31)) {
+      pushToast("Укажите целое количество смен от 1 до 31", "error");
+      return;
+    }
     setSaving(true);
     const patch: RateUpdate = {
       position: rateDraft.position.trim(),
@@ -171,6 +179,7 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
       pieces_per_shift: toNumOrNull(rateDraft.pieces_per_shift),
       rate_shift: toNumOrNull(rateDraft.rate_shift),
       shift_hours: toNumOrNull(rateDraft.shift_hours) ?? 12,
+      shifts_per_month: monthlyShifts,
       surcharge_per_shift: toNumOrNull(rateDraft.surcharge_per_shift),
       schedule: rateDraft.schedule || null,
       comment: rateDraft.comment.trim() || null,
@@ -359,6 +368,12 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
                     ))}
                   </select>
                 </div>
+              </div>
+              <div className={primitives.field}>
+                <label htmlFor="rate-shifts-per-month">Количество смен в месяц</label>
+                <input id="rate-shifts-per-month" type="number" min={1} max={31} step={1}
+                  value={rateDraft.shifts_per_month} onChange={(e) => setRateField("shifts_per_month", e.target.value)}
+                  placeholder="Автоматически по графику" />
               </div>
               <p className={styles.computedNote}>
                 За смену: {fmtMoney(Math.round(incomePerShift(rate)))} · За неделю:{" "}
