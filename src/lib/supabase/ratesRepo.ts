@@ -27,24 +27,31 @@ function toRateUpdatePayload(patch: RateUpdate): RatesUpdatePayload {
 /** All rate cards, newest first. Loaded once on mount — see PortalContext.refreshRates. */
 export async function listRateCards(): Promise<RateCardRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("rate_cards")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data;
+  const result: RateCardRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("rate_cards").select("*")
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    result.push(...data);
+    if (data.length < pageSize) return result;
+  }
 }
 
-/** All rate rows, ordered for stable display within a card (sort_order, then position as a tiebreaker). */
+/** All rate rows, paginated to avoid the PostgREST row limit. */
 export async function listRates(): Promise<RateRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("rates")
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("position", { ascending: true });
-  if (error) throw error;
-  return data.map(asRateRow);
+  const result: RateRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("rates").select("*")
+      .order("sort_order", { ascending: true }).order("position", { ascending: true }).order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    result.push(...data.map(asRateRow));
+    if (data.length < pageSize) return result;
+  }
 }
 
 /**

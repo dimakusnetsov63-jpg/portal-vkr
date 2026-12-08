@@ -91,8 +91,7 @@ export function VacanciesSection() {
   return (
     <>
       <PageHead eyebrow="Справочник по проектам">
-        Описание вакансий по всем проектам подбора — график, оплата, требования и условия работы, редактируется прямо
-        в портале.
+        Рабочая база знаний рекрутера: условия вакансий, актуальные ставки и инструкции по проектам.
       </PageHead>
 
       <div className={styles.layout}>
@@ -130,22 +129,12 @@ export function VacanciesSection() {
             </button>
           </div>
 
-          <div className={styles.chips}>
-            <button
-              className={`${styles.chip} ${categoryOptionId === "" ? styles.chipActive : ""}`}
-              onClick={() => setCategoryOptionId("")}
-            >
-              Все категории
-            </button>
-            {categoryOptions.map((o) => (
-              <button
-                key={o.id}
-                className={`${styles.chip} ${categoryOptionId === o.id ? styles.chipActive : ""}`}
-                onClick={() => setCategoryOptionId(o.id)}
-              >
-                {o.value}
-              </button>
-            ))}
+          <div className={styles.filters}>
+            <select aria-label="Категория проектов" value={categoryOptionId} onChange={(e) => setCategoryOptionId(e.target.value)}>
+              <option value="">Все категории</option>
+              {categoryOptions.map((o) => <option key={o.id} value={o.id}>{o.value}</option>)}
+            </select>
+            <span>{filtered.length} проектов</span>
           </div>
 
           <div className={styles.list}>
@@ -178,7 +167,7 @@ export function VacanciesSection() {
 
         <div className={`${primitives.panel} ${styles.detailPanel}`}>
           {selected ? (
-            <VacancyDetail projectId={selected.id} canEdit={canEditVacancies} />
+            <VacancyDetail key={selected.id} projectId={selected.id} canEdit={canEditVacancies} />
           ) : (
             <EmptyState
               title="Выберите вакансию"

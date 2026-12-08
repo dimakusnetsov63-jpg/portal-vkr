@@ -5,7 +5,7 @@ import { usePortal } from "@/components/portal/context/PortalContext";
 import { Accordion } from "@/components/portal/ui/Accordion";
 import { Badge } from "@/components/portal/ui/Badge";
 import { Button } from "@/components/portal/ui/Button";
-import { Icon, type IconName } from "@/components/portal/ui/Icon";
+import { Icon } from "@/components/portal/ui/Icon";
 import { ErrorState, SkeletonLines } from "@/components/portal/ui/StateViews";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
 import { fmtDateTime } from "@/lib/portal/format";
@@ -29,6 +29,7 @@ import { VacancySectionCard } from "./VacancySectionCard";
 import { guessSectionIcon, VACANCY_SECTION_SUGGESTIONS } from "./vacancyOptions";
 import { buildDraftFromTree, reorderFields, reorderSections, sectionHasVisibleContent, sectionMatchesQuery } from "./vacancyTreeDraft";
 import styles from "./VacancyDetail.module.css";
+import { VacancyRatePassport } from "./VacancyRatePassport";
 
 export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const {
@@ -51,6 +52,7 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Set<number>>(new Set());
   const [showArchivedSections, setShowArchivedSections] = useState(false);
 
@@ -75,6 +77,7 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
     setVersionConflict(false);
     setSearch("");
     setOpenSections(new Set());
+    setSelectedSection(null);
     load();
   }, [load]);
 
@@ -202,10 +205,6 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
     });
   }
 
-  function scrollToSection(sectionKey: string) {
-    document.getElementById(`vacancy-section-${sectionKey}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
   if (loading) {
     return <SkeletonLines lines={8} />;
   }
@@ -223,6 +222,8 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
   const archivedEntries = entries.filter((e) => e.section.archived_at);
 
   const canSave = editing && !saving;
+  const activeEntry = visibleEntries.find(({ section }) => section.id === selectedSection) ?? visibleEntries[0];
+  const shownEntries = editing ? visibleEntries : search.trim() ? visibleEntries.filter(({ section }) => sectionMatchesQuery(section, search)) : activeEntry ? [activeEntry] : [];
 
   return (
     <div className={styles.detail}>
@@ -317,6 +318,8 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
         </div>
       )}
 
+      {!editing && !tree.project.archived_at && <VacancyRatePassport projectTitle={tree.project.title} />}
+
       <div className={`${primitives.searchField} ${styles.inPageSearch}`}>
         <Icon name="search" size={14} />
         <input
@@ -328,15 +331,15 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
       </div>
 
       <div className={styles.body}>
-        <nav className={styles.anchorNav}>
-          {visibleEntries.map(({ section, index }) => (
+        <nav className={styles.anchorNav} aria-label="Разделы вакансии">
+          {!editing && !search.trim() && visibleEntries.map(({ section, index }) => (
             <button
-              key={section.id ?? `new-${index}`}
+              key={section.id ?? index}
               type="button"
-              className={styles.anchorItem}
-              onClick={() => scrollToSection(section.id ?? section.title)}
+              aria-pressed={activeEntry?.index === index}
+              className={`${styles.anchorItem} ${activeEntry?.index === index ? styles.anchorActive : ""}`}
+              onClick={() => setSelectedSection(section.id)}
             >
-              {section.icon && <Icon name={section.icon as IconName} size={14} />}
               {section.title}
             </button>
           ))}
@@ -380,13 +383,14 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
             onRemove={(i) => removeAttachment(null, i)}
           />
 
+          {!editing && search.trim() && shownEntries.length === 0 && <p className={styles.plainText}>По запросу ничего не найдено.</p>}
           <Accordion>
-            {visibleEntries.map(({ section, index }) => (
+            {shownEntries.map(({ section, index }) => (
               <VacancySectionCard
                 key={section.id ?? `new-${index}`}
                 section={section}
                 editing={editing}
-                open={openSections.has(index) || (search.trim() !== "" && sectionMatchesQuery(section, search))}
+                open={!editing || openSections.has(index) || (search.trim() !== "" && sectionMatchesQuery(section, search))}
                 onToggleOpen={(open) =>
                   setOpenSections((prev) => {
                     const next = new Set(prev);

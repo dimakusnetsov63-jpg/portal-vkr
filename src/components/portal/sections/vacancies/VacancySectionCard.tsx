@@ -79,7 +79,7 @@ export function VacancySectionCard({
     </>
   );
 
-  if (section.is_system) {
+  if (section.is_system || !editing) {
     return (
       <div className={styles.systemSection}>
         <div className={styles.systemSectionHead}>

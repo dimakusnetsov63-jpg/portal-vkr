@@ -1,12 +1,12 @@
 .layout {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
   gap: var(--sp-4);
   align-items: start;
 }
 @media (max-width: 1280px) {
   .layout {
-    grid-template-columns: 320px 1fr;
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
   }
 }
 @media (max-width: 1024px) {
@@ -136,3 +136,12 @@
     padding: var(--sp-4);
   }
 }
+
+.filters { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
+.filters select { min-width: 0; flex: 1; height: var(--control-h-sm); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-1); font-size: var(--fs-xs); }
+.filters span { flex: none; font-size: var(--fs-2xs); color: var(--text-3); }
+.detailPanel { min-width: 0; max-height: none; overflow: visible; }
+.listPanel { position: sticky; top: var(--sp-3); }
+.listItem { padding: var(--sp-2) var(--sp-3); }
+.listItemTitle { font-size: var(--fs-sm); }
+@media (max-width: 1024px) { .listPanel { position: static; max-height: 40vh; } }

@@ -390,3 +390,28 @@
   font-size: var(--fs-2xs);
   color: var(--text-3);
 }
+
+/* Workspace: tabs replace the duplicate vertical table of contents. */
+.body { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); min-width: 0; }
+.anchorNav { position: static; display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--sp-1); border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
+.anchorNav:empty { display: none; }
+.anchorItem { font-size: var(--fs-sm); white-space: normal; overflow: visible; text-overflow: clip; }
+.anchorActive, .anchorActive:hover { background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-semibold); }
+.content { width: 100%; }
+.inPageSearch { max-width: none; }
+.systemSection { background: var(--surface); }
+.fieldRow { padding: var(--sp-3) 0; }
+.plainText, .linkPill { overflow-wrap: anywhere; }
+.addSectionRow { flex-direction: row; flex-wrap: wrap; margin: 0; padding: 0; border: none; }
+.passport { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface-2); }
+.passportHead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.passportTitle { font-weight: var(--fw-bold); font-size: var(--fs-md); }
+.passportFilters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sp-3); }
+.passportFilters label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-2); }
+.passportFilters select { min-width: 0; width: 100%; height: var(--control-h-sm); background: var(--surface); color: var(--text-1); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 0 var(--sp-2); }
+.passportMetrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--sp-2); }
+.passportMetric { display: flex; flex-direction: column; gap: var(--sp-1); border: 1px solid var(--border); border-radius: var(--radius-s); padding: var(--sp-3); background: var(--surface); }
+.passportMetric span { color: var(--text-3); font-size: var(--fs-xs); }
+.passportMetric strong { font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.passportMeta { color: var(--text-2); font-size: var(--fs-xs); line-height: var(--lh-loose); }
+@media(max-width: 700px) { .passportMetrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .passportFilters { grid-template-columns: 1fr; } }
