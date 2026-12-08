@@ -56,6 +56,7 @@ const SECTION_ORDER: PortalPage[] = [
   "candidates",
   "vacancies",
   "rates",
+  "knowledge",
   "quality",
   "marketing",
   "analytics",
@@ -85,14 +86,15 @@ const ROLE_PERMISSIONS: Record<PortalRole, readonly PortalPermission[]> = {
     "candidates",
     "vacancies",
     "rates",
+  "knowledge",
     "quality",
     "marketing",
     "analytics",
     "notifications",
     "settings",
   ],
-  manager: ["overview", "demand", "addresses", "candidates", "vacancies", "rates", "quality", "notifications"],
-  recruiter: ["addresses", "candidates", "vacancies", "rates", "notifications"],
+  manager: ["overview", "demand", "addresses", "candidates", "vacancies", "rates", "knowledge", "quality", "notifications"],
+  recruiter: ["addresses", "candidates", "vacancies", "rates", "knowledge", "notifications"],
   // «ОКК» и «Маркетолог» (миграции 20260821110000/20260821110100) заведены
   // без единого права: их разделы руководитель назначает сам в
   // «Настройки → Доступы». Пустой список здесь — не заглушка, а зеркало

@@ -25,6 +25,7 @@ describe("canAccess — минимальные права из ТЗ", () => {
       "candidates",
       "vacancies",
       "rates",
+      "knowledge",
       "quality",
       "marketing",
       "analytics",
@@ -62,6 +63,7 @@ describe("canAccess — минимальные права из ТЗ", () => {
     expect(canAccess("recruiter", "addresses")).toBe(true);
     expect(canAccess("recruiter", "candidates")).toBe(true);
     expect(canAccess("recruiter", "vacancies")).toBe(true);
+    expect(canAccess("recruiter", "knowledge")).toBe(true);
     expect(canAccess("recruiter", "rates")).toBe(true);
     expect(canAccess("recruiter", "overview")).toBe(false);
     expect(canAccess("recruiter", "demand")).toBe(false);

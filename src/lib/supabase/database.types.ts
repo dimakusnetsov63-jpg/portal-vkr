@@ -39,6 +39,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      knowledge_materials: {
+        Row: { id: string; title: string; category: string; project: string; body: string; source_url: string; source_note: string; archived: boolean; created_at: string; updated_at: string }
+        Insert: { id?: string; title: string; category: string; project?: string; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
+        Update: { id?: string; title?: string; category?: string; project?: string; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
       address_demand_history: {
         Row: {
           address_id: string
