@@ -41,8 +41,8 @@ export type Database = {
     Tables: {
       knowledge_materials: {
         Row: { id: string; title: string; category: string; project: string; project_option_id: string | null; body: string; source_url: string; source_note: string; archived: boolean; created_at: string; updated_at: string }
-        Insert: { id?: string; title: string; category: string; project?: string; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
-        Update: { id?: string; title?: string; category?: string; project?: string; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
+        Insert: { id?: string; title: string; category: string; project?: string; project_option_id?: string | null; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
+        Update: { id?: string; title?: string; category?: string; project?: string; project_option_id?: string | null; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
         Relationships: [{ foreignKeyName: "knowledge_materials_project_option_id_fkey"; columns: ["project_option_id"]; isOneToOne: false; referencedRelation: "candidate_list_options"; referencedColumns: ["id"] }]
       }
       address_demand_history: {
