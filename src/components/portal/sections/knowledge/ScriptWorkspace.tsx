@@ -19,7 +19,7 @@ export function ScriptWorkspace({material,recruiterName,onCopy}:{material:Materi
  const shown=mode==="step"?[{...sections[step],index:step}]:sections.map((s,index)=>({...s,index}));
  const filled=INTERVIEW_FIELDS.filter(([key])=>values[key]?.trim()).length;
  function setField(key:FieldKey,value:string){setValues(prev=>({...prev,[key]:value}));}
- function reset(){setValues({recruiter:recruiterName});setNotes("");setExtras([]);setStep(0);setDone([]);setQuery("");}
+ function reset(){setValues(prev=>({recruiter:prev.recruiter??recruiterName}));setNotes("");setExtras([]);setStep(0);setDone([]);setQuery("");}
  function summary(){return [material.project||"Общий сценарий",...INTERVIEW_FIELDS.filter(([key])=>values[key]?.trim()).map(([key,label])=>label+": "+values[key]),...extras.filter(x=>x.label.trim()&&x.value.trim()).map(x=>x.label+": "+x.value),notes.trim()?"Заметки: "+notes:""].filter(Boolean).join("\n");}
  function toggle(index:number){setDone(old=>old.includes(index)?old.filter(x=>x!==index):[...old,index]);}
  return <div className={styles.workspace}>
@@ -30,7 +30,7 @@ export function ScriptWorkspace({material,recruiterName,onCopy}:{material:Materi
  {extras.map((x,i)=><div className={styles.extra} key={i}><input aria-label="Название поля" placeholder="Название поля" value={x.label} onChange={e=>setExtras(old=>old.map((a,j)=>j===i?{...a,label:e.target.value}:a))}/><input aria-label="Значение поля" placeholder="Значение" value={x.value} onChange={e=>setExtras(old=>old.map((a,j)=>j===i?{...a,value:e.target.value}:a))}/><Button size="sm" aria-label="Удалить поле" onClick={()=>setExtras(old=>old.filter((_,j)=>i!==j))}><Icon name="x" size={14}/></Button></div>)}
  <Button size="sm" onClick={()=>setExtras(old=>[...old,{label:"",value:""}])}><Icon name="plus" size={14}/>Своё поле</Button></>}
  <label className={styles.notes}>Заметки по разговору<textarea rows={2} placeholder="Пожелания кандидата, договорённости, следующие шаги…" value={notes} onChange={e=>setNotes(e.target.value)}/></label>
- <div className={styles.top}><span className={styles.note}>Заполнено {filled} из {INTERVIEW_FIELDS.length}. Данные только в текущем интервью, не сохраняются в CRM или шаблоне.</span><Button size="sm" onClick={()=>void onCopy(summary())}>Копировать анкету</Button></div>
+ <div className={styles.top}><span className={styles.note}>Заполнено {filled} из {INTERVIEW_FIELDS.length}. Данные только в текущем интервью. При переключении скрипта или уходе со страницы они сбрасываются. В CRM и шаблоне не сохраняются.</span><Button size="sm" onClick={()=>void onCopy(summary())}>Копировать анкету</Button></div>
  </section>
  <div className={styles.top}><div><span className={styles.eyebrow}>СЦЕНАРИЙ РАЗГОВОРА</span><h3>Этапы интервью</h3></div><div className={styles.modes}>{([["all","Весь скрипт"],["step","По этапам"],["original","Оригинал"]] as const).map(([id,label])=><button key={id} type="button" aria-pressed={mode===id} className={mode===id?styles.active:""} onClick={()=>{setMode(id);setQuery("");}}>{label}</button>)}</div></div>
  {mode==="original"?<><div className={styles.original}>{material.body.replace(/\u000b/g,"\n")}</div><Button onClick={()=>void onCopy(material.body)}>Копировать оригинал</Button></>:<>

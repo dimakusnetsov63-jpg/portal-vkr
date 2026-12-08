@@ -7,12 +7,12 @@ export type InterviewValues = Partial<Record<FieldKey,string>>;
 type Section = { title:string; lines:string[] };
 const HEADINGS=/^(?:[🔹📋🗣💰🕒✍️✅📜💼📌📞🔉🧾💬\s:—–-]+)?(?:приветствие|вступление|первичная верификация|уточнение опыта работы(?: в самокат)?|проверка предыдущего опыта|выявление потребности кандидата|ориентируем кандидата по потребности|презентация вакансии|презентуем вакансию|рассказываем условия|условия работы|условия и доход|условия и оплата|условия выдачи транспорта|оплата и расчёт|оплата|график работы|график|уточнение предпочтений по графику|обязанности|оформление|документы|анкетирование|заполнение анкеты(?: и проверка требований)?|проверка понимания|приглашение на оформление|приглашение на собеседование|завершение|возражения|отработка возражений|обрабатываем возражения кандидатов|мед\.?\s*книжка и оформление(?: по)? гпх)(?:[🔹📋🗣💰🕒✍️✅📜💼📌📞🔉🧾💬👋\s:—–-]*)$/iu;
 export function scriptSections(body:string):Section[]{
- const result:Section[]=[];let current:Section={title:"Начало разговора",lines:[]};
+ const result:Section[]=[];let current:Section={title:"Начало разговора",lines:[]};let hasHeading=false;
  for(const line of paragraphs(body)){
-   if(line.length<100&&HEADINGS.test(line)){if(current.lines.length)result.push(current);current={title:line,lines:[]};}
+   if(line.length<100&&HEADINGS.test(line)){if(current.lines.length||hasHeading)result.push(current);current={title:line,lines:[]};hasHeading=true;}
    else current.lines.push(line);
  }
- if(current.lines.length||!result.length)result.push(current);
+ if(current.lines.length||hasHeading||!result.length)result.push(current);
  return result;
 }
 const slot=(key:FieldKey,original:string,v:InterviewValues)=>v[key]?.trim()||original;
@@ -20,9 +20,10 @@ const slot=(key:FieldKey,original:string,v:InterviewValues)=>v[key]?.trim()||ori
 export function personalize(line:string,v:InterviewValues):string{
  const s=(key:FieldKey,original:string)=>slot(key,original,v);
  return line
- .replace(/(меня зовут\s*)(\[имя\]|\[ваше имя\]|[.…]{2,}|_{3,})/giu,(_m,p,t)=>p+s("recruiter",t)+(v.recruiter?.trim()&&/[.…]/.test(t)?" ":""))
- .replace(/\[ваше имя\]/giu,m=>s("recruiter",m))
- .replace(/\[имя кандидата\]|\[имя\]|имя\s*\(если\s+(?:известно|знаем)\)|(?<![\p{L}])имя(?=\s*,)/giu,m=>s("candidate",m))
+ .replace(/(меня зовут\s*)(\[имя\]|\[ваше имя\]|[.…]{2,}|_{3,})|\[ваше имя\]|\[имя кандидата\]|\[имя\]|имя\s*\(если\s+(?:известно|знаем)\)|(?<![\p{L}])имя(?=\s*,)/giu,(m,p,t)=>{
+    if(p&&t)return p+s("recruiter",t)+(v.recruiter?.trim()&&/[.…]/.test(t)?" ":"");
+    return /^\[ваше имя\]$/iu.test(m)?s("recruiter",m):s("candidate",m);
+ })
  .replace(/(перезвоню\s+в\s*)(_{3,})/giu,(_m,p,t)=>p+s("callback",t))
  .replace(/(по адресам\s*)(_{3,})/giu,(_m,p,t)=>p+s("address",t))
  .replace(/(при графике\s*)(_{3,})/giu,(_m,p,t)=>p+s("schedule",t))

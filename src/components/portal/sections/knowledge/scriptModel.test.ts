@@ -6,5 +6,7 @@ describe("script personalization",()=>{
  it("does not fill unrelated blank or change historical figures",()=>expect(personalize("Доход ___ и 1000 ₽",{monthly:"5000"})).toBe("Доход ___ и 1000 ₽"));
  it("keeps patent role separate from requested position",()=>expect(personalize("[название должности]",{position:"Курьер"})).toBe("[название должности]"));
  it("distinguishes two income values",()=>expect(personalize("в среднем [сумма], за смену примерно [сумма]",{average:"100",shiftIncome:"2000"})).toBe("в среднем 100, за смену примерно 2000"));
- it("preserves source content in grouped stages",()=>expect(scriptSections("Текст\nПриветствие👋\nДобрый день\nОФОРМЛЕНИЕ\nДокументы")).map(x=>x.lines)).toEqual([["Текст"],["Добрый день"],["Документы"]]));
+ it("preserves source content in grouped stages",()=>expect(scriptSections("Текст\nПриветствие👋\nДобрый день\nОФОРМЛЕНИЕ\nПеречень документов")).map(x=>x.lines)).toEqual([["Текст"],["Добрый день"],["Перечень документов"]]));
+ it("keeps adjacent headings",()=>expect(scriptSections("Приветствие\nОФОРМЛЕНИЕ\nДокументы").map(x=>x.title)).toEqual(["Приветствие","ОФОРМЛЕНИЕ","Документы"]));
+ it("does not fill an empty recruiter slot with candidate name",()=>expect(personalize("Меня зовут [Имя].",{candidate:"Анна"})).toBe("Меня зовут [Имя]."));
 });

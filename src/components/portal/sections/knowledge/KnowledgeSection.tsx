@@ -96,7 +96,7 @@ export function KnowledgeSection() {
  {selected.source_note&&<p className={styles.meta}>{selected.source_note}</p>}
  <p className={styles.meta}>Информация из внутреннего источника. Проверяйте актуальность условий и нормативов.</p>
  {selected.source_url.startsWith("https://")&&<a className={styles.link} href={selected.source_url} target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>}
- {selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<><label className={styles.search}><Icon name="search" size={16}/><input aria-label="Поиск внутри материала" value={find} onChange={e=>setFind(e.target.value)} placeholder="Найти в этом материале…"/></label>
+ {selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<><label className={styles.search}><Icon name="search" size={16}/><input aria-label="Поиск внутри материала" value={find} onChange={e=>setFind(e.target.value)} placeholder="Найти в этом материале…"/></label>
  <div className={styles.body}>{matching.length?matching.map((line,i)=><p key={i}>{line}</p>):<p>Совпадений не найдено.</p>}</div></>:<p className={styles.empty}>Полный текст не импортирован. Используйте ссылку на исходный материал.</p>}
  </>:<p className={styles.empty}>Выберите материал слева.</p>}
  </article>
