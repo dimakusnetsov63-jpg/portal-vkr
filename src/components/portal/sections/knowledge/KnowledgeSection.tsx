@@ -9,6 +9,8 @@ import { CATEGORIES, searchMaterials, type Material } from "./knowledgeModel";
 import styles from "./KnowledgeSection.module.css";
 import { ScriptWorkspace } from "./ScriptWorkspace";
 import { StructuredMaterial } from "./StructuredMaterial";
+import { SamokatCalculator } from "./SamokatCalculator";
+import { isSamokatCalculator } from "./samokatCalculatorModel";
 import { CATEGORY_DETAILS, materialCount } from "./structuredMaterial";
 
 type Draft = Pick<Material,"title"|"category"|"project"|"project_option_id"|"body"|"source_url"|"source_note"|"archived">;
@@ -67,6 +69,7 @@ export function KnowledgeSection() {
    }catch{pushToast("Не удалось сохранить материал","error");}finally{setSaving(false);}
  }
  async function copy(body:string){try{await navigator.clipboard.writeText(body);pushToast("Текст скопирован");}catch{pushToast("Не удалось скопировать текст","error");}}
+ const calculator=selected?isSamokatCalculator(selected):false;
  const vacancyTitle=selected?.project==="Бургер кинг Россия"?"Бургер Кинг":selected?.project;
  const vacancy=can("vacancies")?vacancyProjects.find(v=>!v.archived_at&&v.title.trim().toLowerCase()===vacancyTitle?.trim().toLowerCase()):undefined;
  return <>
@@ -87,15 +90,15 @@ export function KnowledgeSection() {
  </div>
  {loading?<p>Загрузка базы знаний…</p>:error?<div className={styles.notice}>{error} <Button onClick={()=>setReload(n=>n+1)}>Повторить</Button></div>:<div className={styles.layout}>
  <aside className={styles.list} aria-label="Материалы">
- {filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{r.body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
+ {filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{isSamokatCalculator(r)?"Интерактивный калькулятор":r.body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
  </aside>
  <article className={styles.reader}>
- {selected?<><div className={styles.readerHead}><div><span className={styles.eyebrow}>{CATEGORIES.find(([id])=>id===selected.category)?.[1]}{selected.project?" · "+selected.project:""}</span><h2>{selected.title}</h2></div><div className={styles.actions}>{selected.body&&selected.category!=="scripts"&&<Button size="sm" variant="default" onClick={()=>copy(selected.body)}>Копировать текст</Button>}{vacancy&&selected.category==="scripts"&&<Button size="sm" onClick={()=>{openVacancyProjectDrawer(vacancy.id);goto("vacancies");}}>Условия вакансии</Button>}{editAllowed&&<Button size="sm" onClick={()=>startEdit(selected)}>Редактировать</Button>}</div></div>
+ {selected?<><div className={styles.readerHead}><div><span className={styles.eyebrow}>{CATEGORIES.find(([id])=>id===selected.category)?.[1]}{selected.project?" · "+selected.project:""}</span><h2>{selected.title}</h2></div><div className={styles.actions}>{!calculator&&selected.body&&selected.category!=="scripts"&&<Button size="sm" variant="default" onClick={()=>copy(selected.body)}>Копировать текст</Button>}{vacancy&&selected.category==="scripts"&&<Button size="sm" onClick={()=>{openVacancyProjectDrawer(vacancy.id);goto("vacancies");}}>Условия вакансии</Button>}{editAllowed&&<Button size="sm" onClick={()=>startEdit(selected)}>Редактировать</Button>}</div></div>
  {selected.archived&&<p className={styles.notice}>Архивный материал. Не использовать как действующую инструкцию без проверки.</p>}
- {selected.source_note&&<p className={styles.meta}>{selected.source_note}</p>}
+ {!calculator&&selected.source_note&&<p className={styles.meta}>{selected.source_note}</p>}
  <p className={styles.meta}>Информация из внутреннего источника. Проверяйте актуальность условий и нормативов.</p>
- {selected.source_url.startsWith("https://")&&<a className={styles.link} href={selected.source_url} target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>}
- {selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<StructuredMaterial key={selected.id+":"+selected.updated_at} material={selected} onCopy={copy}/>:<p className={styles.empty}>Этот материал хранится во внешнем источнике. Откройте оригинал по ссылке выше.</p>}
+ {!calculator&&selected.source_url.startsWith("https://")&&<a className={styles.link} href={selected.source_url} target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>}
+ {calculator?<SamokatCalculator key={selected.id} onCopy={copy}/>:selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<StructuredMaterial key={selected.id+":"+selected.updated_at} material={selected} onCopy={copy}/>:<p className={styles.empty}>Этот материал хранится во внешнем источнике. Откройте оригинал по ссылке выше.</p>}
  </>:<p className={styles.empty}>Выберите материал слева.</p>}
  </article>
  </div>}
