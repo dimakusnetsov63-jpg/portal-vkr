@@ -77,7 +77,7 @@ export function incomePerWeek(rate: RateRow): number | null {
 
 export function incomePerMonth(rate: RateRow): number | null {
   const shifts = rate.shifts_per_month ?? shiftsPerMonth((rate.schedule as RateSchedule | null) ?? null);
-  return shifts === null ? null : incomePerShift(rate) * shifts;
+  return shifts === null ? null : incomePerShift(rate) * shifts + (rate.bonus_per_month ?? 0);
 }
 
 export interface RateMetrics {

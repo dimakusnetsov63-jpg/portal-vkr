@@ -48,6 +48,7 @@ function makeRate(overrides: Partial<RateRow> = {}): RateRow {
     rate_shift: null,
     shift_hours: 12,
     shifts_per_month: null,
+    bonus_per_month: null,
     surcharge_per_shift: null,
     schedule: null,
     extras: [],
@@ -127,6 +128,12 @@ describe("incomePerShift", () => {
 });
 
 describe("incomePerWeek / incomePerMonth", () => {
+  it("includes monthly bonus only in monthly income", () => {
+    const rate = makeRate({ rate_hour: 260, shift_hours: 12, schedule: "2/2", shifts_per_month: 15, bonus_per_month: 1500 });
+    expect(incomePerShift(rate)).toBe(3120);
+    expect(incomePerWeek(rate)).toBe(10920);
+    expect(incomePerMonth(rate)).toBe(48300);
+  });
   it("uses explicit monthly shift count without changing weekly income", () => {
     const rate = makeRate({ rate_hour: 225, shift_hours: 11, surcharge_per_shift: 2475, schedule: "6/1", shifts_per_month: 24 });
     expect(incomePerShift(rate)).toBe(4950);

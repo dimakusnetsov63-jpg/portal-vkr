@@ -34,6 +34,7 @@ type RateDraft = {
   rate_shift: string;
   shift_hours: string;
   shifts_per_month: string;
+  bonus_per_month: string;
   surcharge_per_shift: string;
   schedule: RateSchedule | "";
   comment: string;
@@ -108,6 +109,7 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
       rate_shift: rate.rate_shift === null ? "" : String(rate.rate_shift),
       shift_hours: String(rate.shift_hours),
       shifts_per_month: rate.shifts_per_month == null ? "" : String(rate.shifts_per_month),
+      bonus_per_month: rate.bonus_per_month == null ? "" : String(rate.bonus_per_month),
       surcharge_per_shift: rate.surcharge_per_shift === null ? "" : String(rate.surcharge_per_shift),
       schedule: (rate.schedule as RateSchedule | null) ?? "",
       comment: rate.comment ?? "",
@@ -169,6 +171,11 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
       pushToast("Укажите целое количество смен от 1 до 31", "error");
       return;
     }
+    const monthlyBonus = toNumOrNull(rateDraft.bonus_per_month);
+    if (rateDraft.bonus_per_month.trim() && (monthlyBonus === null || monthlyBonus < 0)) {
+      pushToast("Укажите неотрицательную премию за месяц", "error");
+      return;
+    }
     setSaving(true);
     const patch: RateUpdate = {
       position: rateDraft.position.trim(),
@@ -180,6 +187,7 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
       rate_shift: toNumOrNull(rateDraft.rate_shift),
       shift_hours: toNumOrNull(rateDraft.shift_hours) ?? 12,
       shifts_per_month: monthlyShifts,
+      bonus_per_month: monthlyBonus,
       surcharge_per_shift: toNumOrNull(rateDraft.surcharge_per_shift),
       schedule: rateDraft.schedule || null,
       comment: rateDraft.comment.trim() || null,
@@ -374,6 +382,12 @@ export function RateDrawer({ rateId }: { rateId: string | null }) {
                 <input id="rate-shifts-per-month" type="number" min={1} max={31} step={1}
                   value={rateDraft.shifts_per_month} onChange={(e) => setRateField("shifts_per_month", e.target.value)}
                   placeholder="Автоматически по графику" />
+              </div>
+              <div className={primitives.field}>
+                <label htmlFor="rate-monthly-bonus">Средняя премия за месяц</label>
+                <input id="rate-monthly-bonus" type="number" min={0} step="0.01"
+                  value={rateDraft.bonus_per_month} onChange={(e) => setRateField("bonus_per_month", e.target.value)}
+                  placeholder="Не включается в доход за смену" />
               </div>
               <p className={styles.computedNote}>
                 За смену: {fmtMoney(Math.round(incomePerShift(rate)))} · За неделю:{" "}

@@ -1010,6 +1010,7 @@ export type Database = {
       }
       rates: {
         Row: {
+          bonus_per_month: number | null
           comment: string | null
           created_at: string
           created_by: string | null
@@ -1034,6 +1035,7 @@ export type Database = {
           updated_by_login: string | null
         }
         Insert: {
+          bonus_per_month?: number | null
           comment?: string | null
           created_at?: string
           created_by?: string | null
@@ -1058,6 +1060,7 @@ export type Database = {
           updated_by_login?: string | null
         }
         Update: {
+          bonus_per_month?: number | null
           comment?: string | null
           created_at?: string
           created_by?: string | null
