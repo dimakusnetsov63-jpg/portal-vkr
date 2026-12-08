@@ -34,6 +34,7 @@ declare
     'staffing_demand_rows',    'INSERT,SELECT,UPDATE',
     'staffing_demand_imports', 'INSERT,SELECT,UPDATE',
     'vacancy_projects',        'INSERT,SELECT,UPDATE',
+    'knowledge_materials',     'INSERT,SELECT,UPDATE',
     -- Шаблон проверки архивируется, а не удаляется — на него ссылаются
     -- заполненные проверки; у блоков и пунктов delete есть.
     'quality_checklists',      'INSERT,SELECT,UPDATE',
