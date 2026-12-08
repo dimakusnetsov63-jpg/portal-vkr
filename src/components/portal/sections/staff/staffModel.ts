@@ -24,13 +24,3 @@ export function capacity(rows:RosterRow[],day:number,m:Pick<Month,"recruiter_quo
  const kc=recruiters*m.recruiter_quota,om=Math.max(0,kc-m.reserve),mp=managers*m.manager_quota;
  return {recruiters,managers,kc,om,mp,total:om+mp};
 }
-export function calendarEvent(month:string,day:number,row:RosterRow){
- const date=month.slice(0,8)+String(day).padStart(2,"0");
- const next=new Date(date+"T00:00:00Z");next.setUTCDate(next.getUTCDate()+1);
- const plain=(s:string)=>s.replaceAll("-","");
- const match=row.hours.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?$/);
- let dates=plain(date)+"/"+plain(next.toISOString().slice(0,10));
- if(match){const [,a,am="00",b,bm="00"]=match;const start=Number(a)*60+Number(am),end=Number(b)*60+Number(bm);if(start<1440&&end<1440&&start>=0&&end>=0&&Number(am)<60&&Number(bm)<60){dates=plain(date)+"T"+a.padStart(2,"0")+am+"00/"+plain(end<=start?next.toISOString().slice(0,10):date)+"T"+b.padStart(2,"0")+bm+"00";}}
- return "https://calendar.google.com/calendar/render?"+new URLSearchParams({action:"TEMPLATE",text:"ВКР — смена "+row.name,dates,details:row.role+" · "+row.hours}).toString();
-}
-export function monthCalendar(month:string){const [y,m]=month.split("-");return "https://calendar.google.com/calendar/u/0/r/month/"+y+"/"+Number(m)+"/1";}
