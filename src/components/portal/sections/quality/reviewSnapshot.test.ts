@@ -4,6 +4,7 @@ import { buildReviewSnapshot, formatAnswer } from "./reviewSnapshot";
 
 function score(overrides: Partial<QualityScoreRow> = {}): QualityScoreRow {
   return {
+    source_rule: null,
     review_id: "r1",
     item_id: "i1",
     value: 2,
