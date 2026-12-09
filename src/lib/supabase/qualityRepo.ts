@@ -10,6 +10,7 @@ import type {
   QualityGroupRow,
   QualityItemRow,
   QualityKind,
+  QualityDepartment,
   QualityReportRow,
   QualityReviewFilters,
   QualityReviewRow,
@@ -61,11 +62,12 @@ function asReviewRow(row: unknown): QualityReviewRow {
 }
 
 /** Активные шаблоны, свежие сверху. Архивные не отдаются — они не выбираются в форме. */
-export async function listChecklists(): Promise<QualityChecklistRow[]> {
+export async function listChecklists(department: QualityDepartment = "recruiter"): Promise<QualityChecklistRow[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("quality_checklists")
     .select("*")
+    .eq("department", department)
     .is("archived_at", null)
     .order("kind", { ascending: true })
     .order("project", { ascending: true, nullsFirst: true });
@@ -176,11 +178,12 @@ export async function setChecklistArchived(checklistId: string, archived: boolea
 }
 
 /** Все шаблоны, включая архивные — для редактора. Форма проверки берёт только активные. */
-export async function listAllChecklists(): Promise<QualityChecklistRow[]> {
+export async function listAllChecklists(department: QualityDepartment = "recruiter"): Promise<QualityChecklistRow[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("quality_checklists")
     .select("*")
+    .eq("department", department)
     .order("archived_at", { ascending: true, nullsFirst: true })
     .order("kind", { ascending: true })
     .order("project", { ascending: true, nullsFirst: true });
@@ -202,6 +205,7 @@ export async function listReviews(
   const supabase = createClient();
   let query = supabase.from("quality_reviews").select("*", { count: "exact" });
 
+  query = query.eq("department", filters.department ?? "recruiter");
   if (filters.project) query = query.eq("project", filters.project);
   if (filters.employeeName) query = query.eq("employee_name", filters.employeeName);
   if (filters.kind) query = query.eq("kind", filters.kind);
@@ -247,9 +251,9 @@ export async function getReview(reviewId: string): Promise<QualityReviewWithScor
 }
 
 /** Прошлые проверки того же лида — для предупреждения «этот лид уже проверяли». */
-export async function findReviewsByLead(crmLeadId: number, excludeReviewId?: string): Promise<QualityReviewRow[]> {
+export async function findReviewsByLead(crmLeadId: number, excludeReviewId?: string, department: QualityDepartment = "recruiter"): Promise<QualityReviewRow[]> {
   const supabase = createClient();
-  let query = supabase.from("quality_reviews").select("*").eq("crm_lead_id", crmLeadId);
+  let query = supabase.from("quality_reviews").select("*").eq("crm_lead_id", crmLeadId).eq("department", department);
   if (excludeReviewId) query = query.neq("id", excludeReviewId);
 
   const { data, error } = await query.order("review_date", { ascending: false }).limit(5);
@@ -362,9 +366,11 @@ export async function loadReport(
   to: string,
   project?: string,
   kind?: QualityKind,
+  department: QualityDepartment = "recruiter",
 ): Promise<QualityReportRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report", {
+  const { data, error } = await supabase.rpc("portal_quality_report_department", {
+    p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
@@ -387,9 +393,11 @@ export async function loadReportByGroup(
   project?: string,
   kind?: QualityKind,
   employeeName?: string,
+  department: QualityDepartment = "recruiter",
 ): Promise<QualityGroupReportRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report_by_group", {
+  const { data, error } = await supabase.rpc("portal_quality_report_by_group_department", {
+    p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
@@ -413,9 +421,11 @@ export async function loadReportByMonth(
   to: string,
   project?: string,
   kind?: QualityKind,
+  department: QualityDepartment = "recruiter",
 ): Promise<QualityMonthRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report_by_month", {
+  const { data, error } = await supabase.rpc("portal_quality_report_by_month_department", {
+    p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
@@ -435,9 +445,11 @@ export async function loadObjectionStats(
   to: string,
   project?: string,
   kind?: QualityKind,
+  department: QualityDepartment = "recruiter",
 ): Promise<QualityObjectionRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_objection_stats", {
+  const { data, error } = await supabase.rpc("portal_quality_objection_stats_department", {
+    p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
@@ -453,9 +465,11 @@ export async function loadScoreDistribution(
   to: string,
   project?: string,
   kind?: QualityKind,
+  department: QualityDepartment = "recruiter",
 ): Promise<QualityBucketRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_score_distribution", {
+  const { data, error } = await supabase.rpc("portal_quality_score_distribution_department", {
+    p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,

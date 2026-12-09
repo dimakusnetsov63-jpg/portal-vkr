@@ -10,7 +10,7 @@ import { StatCard } from "@/components/portal/ui/StatCard";
 import { EmptyState, ErrorState, SkeletonCards, SkeletonRows } from "@/components/portal/ui/StateViews";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
 import { listChecklists } from "@/lib/supabase/qualityRepo";
-import type { QualityChecklistRow, QualityKind, QualityReviewWithScores } from "@/lib/supabase/quality.types";
+import type { QualityChecklistRow, QualityDepartment, QualityKind, QualityReviewWithScores } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { ReviewDrawer } from "./ReviewDrawer";
@@ -18,7 +18,7 @@ import { ReviewFormModal } from "./ReviewFormModal";
 import { ReviewsTable } from "./ReviewsTable";
 import { ChecklistsPanel } from "./ChecklistsPanel";
 import { SummaryPanel } from "./SummaryPanel";
-import { KIND_LABELS, QUALITY_KINDS, formatPercent } from "./qualityOptions";
+import { DEPARTMENT_LABELS, kindLabels, QUALITY_KINDS, formatPercent } from "./qualityOptions";
 import { activePreset, PERIOD_PRESETS, type QualityTab } from "./qualityFilters";
 import { useQualityReviews } from "./useQualityReviews";
 
@@ -57,8 +57,12 @@ const EMPTY_STATE: Record<Exclude<QualityTab, "checklists" | "summary">, { title
 };
 
 export function QualitySection() {
+  const [department,setDepartment]=useState<QualityDepartment>("recruiter");
+  return <><PageHead eyebrow="Качество">Контроль качества по подразделениям</PageHead><div className={styles.departmentTabs} role="group" aria-label="Отдел контроля качества">{(Object.keys(DEPARTMENT_LABELS) as QualityDepartment[]).map(d=><button type="button" key={d} aria-pressed={department===d} onClick={()=>setDepartment(d)}>{DEPARTMENT_LABELS[d]}</button>)}</div><DepartmentQuality key={department} department={department}/></>;
+}
+function DepartmentQuality({department}:{department:QualityDepartment}) {
   const { listOptions, canEdit, setContextAction, pushToast } = usePortal();
-  const registry = useQualityReviews();
+  const registry = useQualityReviews(department);
   const { filters, setFilter, summary } = registry;
 
   const [checklists, setChecklists] = useState<QualityChecklistRow[]>([]);
@@ -72,10 +76,10 @@ export function QualitySection() {
   );
 
   useEffect(() => {
-    listChecklists()
+    listChecklists(department)
       .then(setChecklists)
       .catch(() => pushToast("Не удалось загрузить шаблоны проверок", "error"));
-  }, [pushToast]);
+  }, [pushToast,department]);
 
   const editable = canEdit("quality");
 
@@ -102,9 +106,7 @@ export function QualitySection() {
 
   return (
     <>
-      <PageHead eyebrow="Качество">
-        Проверка звонков по чек-листам проектов и лидов, закрытых самоотказом: баллы, проценты по блокам и итог.
-      </PageHead>
+      <p className={primitives.muted}>{department==="recruiter"?"Проверки рекрутеров, прослушка КЦ и самоотказы.":department==="manager"?"Проверки финального собеседования, оформления и работы менеджеров в CRM.":"Проверки координаторов — отдельные шаблоны и статистика."}</p>
 
       {onChecklists ? null : registry.summaryLoading ? (
         <SkeletonCards count={5} className={styles.statGrid} />
@@ -137,7 +139,7 @@ export function QualitySection() {
           ))}
         </div>
 
-        {onChecklists && <ChecklistsPanel />}
+        {onChecklists && <ChecklistsPanel department={department} />}
 
         {!onChecklists && (
         <>
@@ -210,7 +212,7 @@ export function QualitySection() {
             <option value="">Все виды</option>
             {QUALITY_KINDS.map((option) => (
               <option key={option} value={option}>
-                {KIND_LABELS[option]}
+                {kindLabels(department)[option]}
               </option>
             ))}
           </select>
@@ -253,6 +255,7 @@ export function QualitySection() {
 
       {formOpen && (
         <ReviewFormModal
+          department={department}
           checklists={checklists}
           existing={editing}
           onClose={() => {

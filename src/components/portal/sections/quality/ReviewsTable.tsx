@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/portal/format";
 import type { QualityReviewRow } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
-import { KIND_LABELS, formatPercent, scoreTone } from "./qualityOptions";
+import { kindLabels, formatPercent, scoreTone } from "./qualityOptions";
 import {
   REVIEW_COLUMNS,
   readStoredColumns,
@@ -40,7 +40,7 @@ const CELL: Record<ReviewColumnId, (review: QualityReviewRow) => ReactNode> = {
   reviewDate: (review) => <span className={primitives.mono}>{fmtDate(new Date(review.review_date))}</span>,
   lead: (review) => <span className={`${primitives.mono} ${primitives.muted}`}>{review.crm_lead_id}</span>,
   project: (review) => review.project,
-  kind: (review) => <span className={primitives.muted}>{KIND_LABELS[review.kind as "call" | "refusal"]}</span>,
+  kind: (review) => <span className={primitives.muted}>{kindLabels(review.department)[review.kind as "call" | "refusal"]}</span>,
   total: (review) => (
     <>
       <Badge color={scoreTone(review.total_score)}>{formatPercent(review.total_score)}</Badge>

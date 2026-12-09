@@ -7,13 +7,13 @@ import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/portal/ui/StateViews";
 import { listAllChecklists, setChecklistArchived } from "@/lib/supabase/qualityRepo";
-import type { QualityChecklistRow } from "@/lib/supabase/quality.types";
+import type { QualityChecklistRow, QualityDepartment } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { checklistCoverage } from "./checklistCoverage";
-import { KIND_LABELS } from "./qualityOptions";
+import { kindLabels } from "./qualityOptions";
 
 /**
  * Список шаблонов проверки и вход в редактор.
@@ -25,7 +25,7 @@ import { KIND_LABELS } from "./qualityOptions";
  *
  * Список грузится здесь, а не в PortalContext: он нужен одной вкладке.
  */
-export function ChecklistsPanel() {
+export function ChecklistsPanel({department}:{department:QualityDepartment}) {
   const { canEdit, listOptions, pushToast } = usePortal();
   const editable = canEdit("quality");
 
@@ -45,7 +45,7 @@ export function ChecklistsPanel() {
     setLoading(true);
     setFailed(false);
 
-    listAllChecklists()
+    listAllChecklists(department)
       .then((loaded) => {
         if (!cancelled) setRows(loaded);
       })
@@ -59,7 +59,7 @@ export function ChecklistsPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [department]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- начальная загрузка списка шаблонов
@@ -85,6 +85,7 @@ export function ChecklistsPanel() {
   if (editing) {
     return (
       <ChecklistEditor
+        department={department}
         checklistId={editing.id}
         copyOf={editing.copyOf}
         onClose={() => setEditing(null)}
@@ -122,7 +123,7 @@ export function ChecklistsPanel() {
         <div className={styles.coverage}>
           {coverage.map((kind) => (
             <p key={kind.kind}>
-              <b>{KIND_LABELS[kind.kind]}:</b>{" "}
+              <b>{kindLabels(department)[kind.kind]}:</b>{" "}
               {kind.own.length > 0 && <>свой шаблон у {kind.own.length} — {kind.own.join(", ")}. </>}
               {kind.fallback.length > 0 && <>По общему работают ещё {kind.fallback.length}. </>}
               {kind.missing.length > 0 && (
@@ -150,7 +151,7 @@ export function ChecklistsPanel() {
                 <h4>{row.title}</h4>
                 <div className={styles.checklistCardMeta}>
                   <Badge color={row.kind === "call" ? "violet" : "blue"}>
-                    {KIND_LABELS[row.kind as "call" | "refusal"]}
+                    {kindLabels(department)[row.kind as "call" | "refusal"]}
                   </Badge>
                   {/* Общий шаблон подписан словом, а не пустотой: «—» на этом
                       месте читалось бы как «проект не заполнили». */}

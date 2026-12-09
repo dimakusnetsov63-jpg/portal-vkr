@@ -29,6 +29,7 @@ type ScoresTable = Database["public"]["Tables"]["quality_review_scores"];
 
 /** Вид проверки: чек-лист звонка целиком или проверка лида с самоотказом. */
 export type QualityKind = "call" | "refusal";
+export type QualityDepartment = "recruiter" | "manager" | "coordinator";
 
 /**
  * Шкала пункта. `yes_no` — не оценка, а переключатель блока: отвечает на
@@ -87,6 +88,7 @@ export interface QualityReviewWithScores {
 
 /** Фильтры реестра. Пустое поле = «не фильтровать». */
 export interface QualityReviewFilters {
+  department?: QualityDepartment;
   project?: string;
   employeeName?: string;
   kind?: QualityKind;

@@ -690,6 +690,7 @@ export type Database = {
       }
       quality_checklists: {
         Row: {
+          department: string
           archived_at: string | null
           created_at: string
           created_by: string | null
@@ -704,6 +705,7 @@ export type Database = {
           version: number
         }
         Insert: {
+          department?: string
           archived_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -718,6 +720,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          department?: string
           archived_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -804,6 +807,7 @@ export type Database = {
       }
       quality_reviews: {
         Row: {
+          department: string
           archived_at: string | null
           call_date: string | null
           call_type: string | null
@@ -842,6 +846,7 @@ export type Database = {
           violation: string | null
         }
         Insert: {
+          department?: string
           archived_at?: string | null
           call_date?: string | null
           call_type?: string | null
@@ -880,6 +885,7 @@ export type Database = {
           violation?: string | null
         }
         Update: {
+          department?: string
           archived_at?: string | null
           call_date?: string | null
           call_type?: string | null
@@ -1744,8 +1750,41 @@ export type Database = {
           scored_count: number
         }[]
       }
+      portal_quality_objection_stats_department: {
+        Args: {
+          p_department: string
+          p_from: string
+          p_kind?: string
+          p_project?: string
+          p_to: string
+        }
+        Returns: {
+          avg_total: number
+          objection: string
+          reviews_count: number
+          scored_count: number
+        }[]
+      }
       portal_quality_report: {
         Args: {
+          p_from: string
+          p_kind?: string
+          p_project?: string
+          p_to: string
+        }
+        Returns: {
+          avg_total: number
+          cases_count: number
+          critical_count: number
+          employee_name: string
+          project: string
+          reviews_count: number
+          scored_count: number
+        }[]
+      }
+      portal_quality_report_department: {
+        Args: {
+          p_department: string
           p_from: string
           p_kind?: string
           p_project?: string
@@ -1780,6 +1819,26 @@ export type Database = {
           scored_count: number
         }[]
       }
+      portal_quality_report_by_group_department: {
+        Args: {
+          p_department: string
+          p_employee?: string
+          p_from: string
+          p_kind?: string
+          p_project?: string
+          p_to: string
+        }
+        Returns: {
+          avg_percent: number
+          counts_in_total: boolean
+          employee_name: string
+          group_id: string
+          group_sort_order: number
+          group_title: string
+          reviews_count: number
+          scored_count: number
+        }[]
+      }
       portal_quality_report_by_month: {
         Args: {
           p_from: string
@@ -1795,8 +1854,38 @@ export type Database = {
           scored_count: number
         }[]
       }
+      portal_quality_report_by_month_department: {
+        Args: {
+          p_department: string
+          p_from: string
+          p_kind?: string
+          p_project?: string
+          p_to: string
+        }
+        Returns: {
+          avg_total: number
+          kind: string
+          month: string
+          reviews_count: number
+          scored_count: number
+        }[]
+      }
       portal_quality_score_distribution: {
         Args: {
+          p_from: string
+          p_kind?: string
+          p_project?: string
+          p_to: string
+        }
+        Returns: {
+          bucket: string
+          bucket_order: number
+          reviews_count: number
+        }[]
+      }
+      portal_quality_score_distribution_department: {
+        Args: {
+          p_department: string
           p_from: string
           p_kind?: string
           p_project?: string

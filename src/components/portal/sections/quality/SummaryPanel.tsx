@@ -34,7 +34,7 @@ import {
   teamBars,
   trendSeries,
 } from "./summaryChart";
-import { KIND_LABELS } from "./qualityOptions";
+import { kindLabels } from "./qualityOptions";
 
 /**
  * Сводка по сотрудникам за период — то, что в рабочих таблицах называлось
@@ -65,7 +65,7 @@ export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
 
   const { scrollRef, fakeRef, innerWidth } = useHorizontalScrollSync();
 
-  const { dateFrom, dateTo, project, kind } = filters;
+  const { dateFrom, dateTo, project, kind, department } = filters;
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -77,12 +77,12 @@ export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
     // КЦ и самоотказов по отдельности, а одним запросом их потом не
     // разделить — агрегат отдаёт сумму.
     Promise.all([
-      wanted === "refusal" ? [] : loadReport(dateFrom, dateTo, project || undefined, "call"),
-      wanted === "call" ? [] : loadReport(dateFrom, dateTo, project || undefined, "refusal"),
-      loadReportByGroup(dateFrom, dateTo, project || undefined, wanted),
-      loadReportByMonth(dateFrom, dateTo, project || undefined, wanted),
-      loadScoreDistribution(dateFrom, dateTo, project || undefined, wanted),
-      loadObjectionStats(dateFrom, dateTo, project || undefined, wanted),
+      wanted === "refusal" ? [] : loadReport(dateFrom, dateTo, project || undefined, "call", department),
+      wanted === "call" ? [] : loadReport(dateFrom, dateTo, project || undefined, "refusal", department),
+      loadReportByGroup(dateFrom, dateTo, project || undefined, wanted, undefined, department),
+      loadReportByMonth(dateFrom, dateTo, project || undefined, wanted, department),
+      loadScoreDistribution(dateFrom, dateTo, project || undefined, wanted, department),
+      loadObjectionStats(dateFrom, dateTo, project || undefined, wanted, department),
     ])
       .then(([call, refusal, byGroup, byMonth, byBucket, byObjection]) => {
         if (cancelled) return;
@@ -103,7 +103,7 @@ export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
     return () => {
       cancelled = true;
     };
-  }, [dateFrom, dateTo, project, kind]);
+  }, [dateFrom, dateTo, project, kind, department]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- загрузка агрегатов за период
@@ -202,7 +202,7 @@ export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
       />
 
       <TrendLine
-        series={trendSeries(months, KIND_LABELS)}
+        series={trendSeries(months, kindLabels(department))}
         caption="Динамика по месяцам"
         hint="Шкала всегда от 0 до 100: подбор границ по данным превратил бы разницу в три пункта в обвал. Под линией — числа и количество проверок за каждый месяц."
       />
@@ -214,7 +214,7 @@ export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
               <th className={primitives.colSticky} style={{ width: 200 }}>
                 Сотрудник
               </th>
-              <th>Прослушек КЦ</th>
+              <th>{department==='recruiter'?'Прослушек КЦ':'Проверок'}</th>
               <th>Самоотказов</th>
               <th>Общий %</th>
               {blocks.map((block) => (

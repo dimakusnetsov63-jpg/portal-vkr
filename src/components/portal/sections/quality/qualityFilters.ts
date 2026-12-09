@@ -1,4 +1,4 @@
-import type { QualityKind, QualityReviewFilters } from "@/lib/supabase/quality.types";
+import type { QualityDepartment, QualityKind, QualityReviewFilters } from "@/lib/supabase/quality.types";
 
 /**
  * Состояние фильтров реестра и его перевод в запрос к базе.
@@ -20,6 +20,7 @@ import type { QualityKind, QualityReviewFilters } from "@/lib/supabase/quality.t
 export type QualityTab = "reviews" | "cases" | "archived" | "summary" | "checklists";
 
 export interface QualityFilterState {
+  department: QualityDepartment;
   tab: QualityTab;
   dateFrom: string;
   dateTo: string;
@@ -126,8 +127,9 @@ export function activePreset(state: QualityFilterState, today = new Date()): Per
   return null;
 }
 
-export function defaultFilterState(): QualityFilterState {
+export function defaultFilterState(department: QualityDepartment = "recruiter"): QualityFilterState {
   return {
+    department,
     tab: "reviews",
     dateFrom: startOfMonth(),
     dateTo: todayIso(),
@@ -147,6 +149,7 @@ export function defaultFilterState(): QualityFilterState {
  */
 export function buildReviewFilters(state: QualityFilterState): QualityReviewFilters {
   return {
+    department: state.department,
     dateFrom: state.dateFrom || undefined,
     dateTo: state.dateTo || undefined,
     project: state.project || undefined,

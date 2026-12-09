@@ -3,6 +3,7 @@ import type {
   QualityChecklistRow,
   QualityItemScale,
   QualityKind,
+  QualityDepartment,
 } from "@/lib/supabase/quality.types";
 
 /** Подписи, форматтеры и правила показа раздела «Контроль качества». */
@@ -18,6 +19,11 @@ export const KIND_LABELS: Record<QualityKind, string> = {
   call: "Прослушка КЦ",
   refusal: "Прослушка самоотказов",
 };
+
+export const DEPARTMENT_LABELS: Record<QualityDepartment,string> = {recruiter:"Рекрутеры",manager:"Менеджеры",coordinator:"Координаторы"};
+export function kindLabels(department:string):Record<QualityKind,string>{
+ return department==="manager"?{call:"Проверка МП",refusal:"Проверка отказов"}:department==="coordinator"?{call:"Проверка координатора",refusal:"Проверка отказов"}:KIND_LABELS;
+}
 
 export const CALL_TYPES: QualityCallType[] = ["outgoing", "incoming", "no_answer"];
 

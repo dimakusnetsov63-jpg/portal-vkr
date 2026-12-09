@@ -21,6 +21,7 @@ function state(overrides: Partial<QualityFilterState> = {}): QualityFilterState 
 }
 
 describe("buildReviewFilters", () => {
+  it("isolates department even after reset",()=>{expect(buildReviewFilters(defaultFilterState("manager")).department).toBe("manager");expect(buildReviewFilters(defaultFilterState("coordinator")).department).toBe("coordinator");expect(buildReviewFilters(defaultFilterState()).department).toBe("recruiter");});
   it("пустые поля не уезжают в запрос", () => {
     const filters = buildReviewFilters(state({ project: "", kind: "", search: "" }));
 

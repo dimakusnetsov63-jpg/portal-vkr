@@ -20,13 +20,14 @@ import type {
   QualityChecklistRow,
   QualityChecklistTree,
   QualityKind,
+  QualityDepartment,
   QualityReviewWithScores,
 } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { ChecklistFields } from "./ChecklistFields";
 import {
-  KIND_LABELS,
+  kindLabels,
   QUALITY_KINDS,
   formatPercent,
   leadUrl,
@@ -110,11 +111,13 @@ function emptyForm(project: string): FormState {
  * набор полей одинаков, а «посмотреть, не меняя» делает карточка.
  */
 export function ReviewFormModal({
+  department,
   checklists,
   existing,
   onClose,
   onSaved,
 }: {
+  department: QualityDepartment;
   checklists: QualityChecklistRow[];
   existing?: QualityReviewWithScores | null;
   onClose: () => void;
@@ -133,8 +136,8 @@ export function ReviewFormModal({
   // Сотрудники КЦ — тот же справочник, что «Рекрутер» у кандидатов: это
   // одни и те же люди, отдельного списка раздел не заводит (B4 аудита).
   const employeeOptions = useMemo(
-    () => activeListOptions(listOptions, "recruiter").map((option) => option.value),
-    [listOptions],
+    () => activeListOptions(listOptions, department).map((option) => option.value),
+    [listOptions,department],
   );
   const violationOptions = useMemo(
     () => activeListOptions(listOptions, "qc_violation").map((option) => option.value),
@@ -282,7 +285,7 @@ export function ReviewFormModal({
     // неё ввод семизначного номера отправлял бы семь запросов подряд — шесть
     // из них про заведомо неполный номер (TD-04 аудита).
     const timer = setTimeout(() => {
-      findReviewsByLead(leadId, existing?.review.id)
+      findReviewsByLead(leadId, existing?.review.id, department)
         .then((found) => {
           if (cancelled) return;
           const previous = found[0];
@@ -303,7 +306,7 @@ export function ReviewFormModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [leadId, existing?.review.id]);
+  }, [leadId, existing?.review.id,department]);
 
   const changeAnswer = useCallback((itemId: string, value: number | null, isNa: boolean) => {
     setAnswers((prev) => ({ ...prev, [itemId]: { value, isNa } }));
@@ -426,7 +429,7 @@ export function ReviewFormModal({
           >
             {QUALITY_KINDS.map((kind) => (
               <option key={kind} value={kind}>
-                {KIND_LABELS[kind]}
+                {kindLabels(department)[kind]}
               </option>
             ))}
           </select>
@@ -469,7 +472,7 @@ export function ReviewFormModal({
             onChange={(value) => setField("employeeName", value)}
             options={employeeOptions}
             placeholder="Фамилия Имя"
-            emptyHint="Список пуст — добавьте сотрудников в Настройки → Списки → Рекрутеры."
+            emptyHint="Введите ФИО сотрудника или дополните соответствующий список в настройках."
           />
         </label>
       </div>
@@ -523,7 +526,7 @@ export function ReviewFormModal({
 
       {!treeLoading && !checklist && (
         <div className={`${primitives.banner} ${primitives.bannerCritical}`}>
-          Для проекта «{form.project || "—"}» нет шаблона «{KIND_LABELS[form.kind]}». Заведите его в разделе шаблонов
+          Для проекта «{form.project || "—"}» нет шаблона «{kindLabels(department)[form.kind]}». Заведите его в разделе шаблонов
           или выберите другой проект.
         </div>
       )}

@@ -11,7 +11,7 @@ import { getReview, setReviewArchived } from "@/lib/supabase/qualityRepo";
 import type { QualityReviewWithScores } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
-import { CALL_TYPE_LABELS, KIND_LABELS, STATUS_LABELS, formatPercent, leadUrl, scoreTone } from "./qualityOptions";
+import { CALL_TYPE_LABELS, kindLabels, STATUS_LABELS, formatPercent, leadUrl, scoreTone } from "./qualityOptions";
 import { buildReviewSnapshot, formatAnswer } from "./reviewSnapshot";
 
 /**
@@ -99,7 +99,7 @@ export function ReviewDrawer({
           <h3>{review ? review.employee_name : "Проверка"}</h3>
           {review && (
             <p>
-              {KIND_LABELS[review.kind as "call" | "refusal"]} · {review.project} ·{" "}
+              {kindLabels(review.department)[review.kind as "call" | "refusal"]} · {review.project} ·{" "}
               {fmtDate(new Date(review.review_date))}
             </p>
           )}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listReviews, loadReport } from "@/lib/supabase/qualityRepo";
-import type { QualityReportRow, QualityReviewRow } from "@/lib/supabase/quality.types";
+import type { QualityDepartment, QualityReportRow, QualityReviewRow } from "@/lib/supabase/quality.types";
 import {
   buildReviewFilters,
   defaultFilterState,
@@ -58,8 +58,8 @@ export interface QualityReviewsState {
   summaryLoading: boolean;
 }
 
-export function useQualityReviews(): QualityReviewsState {
-  const [filters, setFilters] = useState<QualityFilterState>(defaultFilterState);
+export function useQualityReviews(department: QualityDepartment = "recruiter"): QualityReviewsState {
+  const [filters, setFilters] = useState<QualityFilterState>(()=>defaultFilterState(department));
   const [page, setPage] = useState(0);
 
   const [rows, setRows] = useState<QualityReviewRow[]>([]);
@@ -96,9 +96,9 @@ export function useQualityReviews(): QualityReviewsState {
   }, []);
 
   const resetFilters = useCallback(() => {
-    setFilters(defaultFilterState());
+    setFilters(defaultFilterState(department));
     setPage(0);
-  }, []);
+  }, [department]);
 
   const query = useMemo(() => buildReviewFilters(filters), [filters]);
 
@@ -141,7 +141,7 @@ export function useQualityReviews(): QualityReviewsState {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- загрузка агрегата за период
     setSummaryLoading(true);
 
-    loadReport(filters.dateFrom, filters.dateTo, filters.project || undefined, filters.kind || undefined)
+    loadReport(filters.dateFrom, filters.dateTo, filters.project || undefined, filters.kind || undefined, department)
       .then((result) => {
         if (!cancelled) setReport(result);
       })
@@ -155,7 +155,7 @@ export function useQualityReviews(): QualityReviewsState {
     return () => {
       cancelled = true;
     };
-  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind]);
+  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind, department]);
 
   const summary = useMemo(() => summarizeReport(report), [report]);
 

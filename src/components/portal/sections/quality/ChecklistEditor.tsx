@@ -13,7 +13,7 @@ import {
   QualityChecklistConflictError,
   saveChecklistTree,
 } from "@/lib/supabase/qualityRepo";
-import type { QualityItemScale } from "@/lib/supabase/quality.types";
+import type { QualityItemScale, QualityDepartment } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import {
@@ -32,7 +32,7 @@ import {
   validateChecklistDraft,
   type ChecklistDraft,
 } from "./checklistDraft";
-import { KIND_LABELS, QUALITY_KINDS, optionsWithCurrent, scaleValueLabel, scaleValues } from "./qualityOptions";
+import { kindLabels, QUALITY_KINDS, optionsWithCurrent, scaleValueLabel, scaleValues } from "./qualityOptions";
 
 /**
  * Редактор шаблона: блоки и пункты.
@@ -58,12 +58,14 @@ const SCALE_LABELS: Record<QualityItemScale, string> = {
 const SCALES: QualityItemScale[] = ["0-1-2", "0-2", "yes_no"];
 
 export function ChecklistEditor({
+  department,
   checklistId,
   copyOf,
   onClose,
   onSaved,
 }: {
   /** `null` — создание нового шаблона. */
+  department: QualityDepartment;
   checklistId: string | null;
   /** Идентификатор шаблона-источника: дерево грузится из него, но сохранится как новое. */
   copyOf?: string;
@@ -146,7 +148,7 @@ export function ChecklistEditor({
     }
     setSaving(true);
     try {
-      await saveChecklistTree(checklistId, draftToPayload(draft), version);
+      await saveChecklistTree(checklistId, {...draftToPayload(draft),department}, version);
       pushToast(checklistId ? "Шаблон сохранён" : "Шаблон создан");
       onSaved();
     } catch (error) {
@@ -198,7 +200,7 @@ export function ChecklistEditor({
             value={draft.title}
             maxLength={200}
             disabled={!editable}
-            placeholder="Прослушка КЦ — Газпромнефть"
+            placeholder={kindLabels(department).call}
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
         </label>
@@ -211,7 +213,7 @@ export function ChecklistEditor({
           >
             {QUALITY_KINDS.map((kind) => (
               <option key={kind} value={kind}>
-                {KIND_LABELS[kind]}
+                {kindLabels(department)[kind]}
               </option>
             ))}
           </select>
