@@ -349,6 +349,7 @@ export function PortalProvider({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from the URL on mount
       setActivePage(section as PortalPage);
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial route restoration must precede data fetches
     setRouteReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run exactly once, on mount
   }, []);
