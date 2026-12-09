@@ -191,7 +191,7 @@ export function RatesSection() {
               onReset={resetFilters}
             />
           ) : (
-            <RatesTable rows={visibleRows} onRowClick={openRateDrawer} />
+            <RatesTable rows={visibleRows} resetKey={JSON.stringify(filters)} onRowClick={openRateDrawer} />
           ))}
       </Panel>
 

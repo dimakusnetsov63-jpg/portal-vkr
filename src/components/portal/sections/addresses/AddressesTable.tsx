@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePageControls, useTablePage } from "@/components/portal/ui/TablePageControls";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Badge } from "@/components/portal/ui/Badge";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -11,9 +12,10 @@ import { OBJECT_TYPE_LABELS, priorityStars, STATUS_COLORS, STATUS_LABELS } from 
 import { addressDeficit } from "./addressMetrics";
 import styles from "./AddressesSection.module.css";
 
-export function AddressesTable({ rows, onRowClick }: { rows: AddressRow[]; onRowClick: (id: string) => void }) {
+export function AddressesTable({ rows, onRowClick, resetKey }: { rows: AddressRow[]; onRowClick: (id: string) => void; resetKey: string }) {
   const { archiveAddressRecord, restoreAddressRecord, duplicateAddressRecord } = usePortal();
   const { scrollRef, fakeRef, innerWidth } = useHorizontalScrollSync();
+  const page = useTablePage(rows.length, resetKey);
 
   return (
     <div className={primitives.tableWrap}>
@@ -42,7 +44,7 @@ export function AddressesTable({ rows, onRowClick }: { rows: AddressRow[]; onRow
             </tr>
           </thead>
           <tbody>
-            {rows.map((a) => {
+            {rows.slice(page.start,page.end).map((a) => {
               const deficit = addressDeficit(a);
               const isArchived = Boolean(a.archived_at);
               return (
@@ -98,10 +100,7 @@ export function AddressesTable({ rows, onRowClick }: { rows: AddressRow[]; onRow
       <div className={`${primitives.hscrollFake} scroll-x`} ref={fakeRef}>
         <div className={primitives.hscrollFakeInner} style={{ width: `${innerWidth}px` }} />
       </div>
-      <footer className={primitives.pager}>
-        <span>Всего: {rows.length}</span>
-        <span>Прокрутите таблицу ползунком снизу →</span>
-      </footer>
+      <TablePageControls total={rows.length} window={page} />
     </div>
   );
 }

@@ -297,7 +297,7 @@ export function AddressesSection() {
               onReset={resetFilters}
             />
           ) : (
-            <AddressesTable rows={visibleRows} onRowClick={openAddressDrawer} />
+            <AddressesTable rows={visibleRows} resetKey={JSON.stringify({filters,showArchived})} onRowClick={openAddressDrawer} />
           ))}
       </Panel>
 

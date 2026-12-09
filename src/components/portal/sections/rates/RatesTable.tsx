@@ -1,5 +1,6 @@
 "use client";
 
+import { TablePageControls, useTablePage } from "@/components/portal/ui/TablePageControls";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Icon } from "@/components/portal/ui/Icon";
 import { useHorizontalScrollSync } from "@/components/portal/ui/useHorizontalScrollSync";
@@ -14,9 +15,10 @@ function fmtMoneyOrDash(value: number | null): string {
   return value === null ? "—" : fmtMoney(Math.round(value));
 }
 
-export function RatesTable({ rows, onRowClick }: { rows: RateWithCard[]; onRowClick: (id: string) => void }) {
+export function RatesTable({ rows, onRowClick, resetKey }: { rows: RateWithCard[]; onRowClick: (id: string) => void; resetKey: string }) {
   const { deleteRateRecord } = usePortal();
   const { scrollRef, fakeRef, innerWidth } = useHorizontalScrollSync();
+  const page = useTablePage(rows.length, resetKey);
 
   return (
     <div className={primitives.tableWrap}>
@@ -43,7 +45,7 @@ export function RatesTable({ rows, onRowClick }: { rows: RateWithCard[]; onRowCl
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ rate, card }) => (
+            {rows.slice(page.start,page.end).map(({ rate, card }) => (
               <tr key={rate.id} onClick={() => onRowClick(rate.id)}>
                 <td className={primitives.colSticky}>
                   <div className={primitives.nameCell}>{rate.position}</div>
@@ -84,10 +86,7 @@ export function RatesTable({ rows, onRowClick }: { rows: RateWithCard[]; onRowCl
       <div className={`${primitives.hscrollFake} scroll-x`} ref={fakeRef}>
         <div className={primitives.hscrollFakeInner} style={{ width: `${innerWidth}px` }} />
       </div>
-      <footer className={primitives.pager}>
-        <span>Всего: {rows.length}</span>
-        <span>Прокрутите таблицу ползунком снизу →</span>
-      </footer>
+      <TablePageControls total={rows.length} window={page} />
     </div>
   );
 }
