@@ -9,7 +9,7 @@ import primitives from "./primitives.module.css";
 import styles from "./CommandPalette.module.css";
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
-  const { goto, realCandidates, openRealCandidateDrawer, can, isVisible } = usePortal();
+  const { goto, realCandidates, realCandidatesLoading, realCandidatesError, ensureRealCandidates, refreshRealCandidates, openRealCandidateDrawer, can, isVisible } = usePortal();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -34,6 +34,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   // получает результатов вовсе — палитра не должна быть обходным путём к
   // данным, которых нет в меню (та же логика, что у navMatches выше).
   const canSeeCandidates = can("candidates");
+  useEffect(() => {
+    if (q && canSeeCandidates) ensureRealCandidates();
+  }, [q, canSeeCandidates, ensureRealCandidates]);
   const candidateMatches = useMemo(() => {
     if (!q || !canSeeCandidates) return [];
     return realCandidates
@@ -74,7 +77,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className={styles.list}>
-          {!hasResults && <div className={styles.empty}>Ничего не найдено</div>}
+          {q && canSeeCandidates && realCandidatesLoading && <div className={styles.empty}>Поиск кандидатов…</div>}
+          {q && canSeeCandidates && realCandidatesError && <button className={styles.item} onClick={() => void refreshRealCandidates()}>Не удалось загрузить кандидатов. Повторить</button>}
+          {!hasResults && !(q && canSeeCandidates && (realCandidatesLoading || realCandidatesError)) && <div className={styles.empty}>Ничего не найдено</div>}
           {navMatches.length > 0 && (
             <>
               <div className={styles.group}>Разделы</div>

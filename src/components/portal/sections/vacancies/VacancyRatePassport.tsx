@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { incomePerShift, incomePerWeek, incomePerMonth, joinRatesWithCards } from "../rates/rateMetrics";
@@ -10,10 +10,11 @@ import styles from "./VacancyDetail.module.css";
 const rub = (value: number | null) => value === null ? "—" : value.toLocaleString("ru-RU", { maximumFractionDigits: 2 }) + " ₽";
 
 export function VacancyRatePassport({ projectTitle }: { projectTitle: string }) {
-  const { rates, rateCards, ratesLoading, ratesError, refreshRates, can, pushToast } = usePortal();
+  const { rates, rateCards, ratesLoading, ratesError, refreshRates, ensureRates, can, pushToast } = usePortal();
   const [city, setCity] = useState("");
   const [rateId, setRateId] = useState("");
   const allowed = can("rates");
+  useEffect(() => { if (allowed && !projectTitle.toLowerCase().includes("патент")) ensureRates(); }, [allowed, projectTitle, ensureRates]);
   const rows = useMemo(() => {
     if (!allowed) return [];
     const key = projectRateKey(projectTitle);

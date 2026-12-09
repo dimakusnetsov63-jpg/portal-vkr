@@ -120,6 +120,7 @@ interface PortalContextValue {
   realCandidatesLoading: boolean;
   realCandidatesError: string | null;
   refreshRealCandidates: () => Promise<void>;
+  ensureRealCandidates: () => void;
   addRealCandidate: (input: CandidateInsert) => Promise<boolean>;
   saveRealCandidate: (id: string, patch: CandidateUpdate) => Promise<boolean>;
   archiveRealCandidate: (id: string) => Promise<void>;
@@ -207,6 +208,7 @@ interface PortalContextValue {
   ratesLoading: boolean;
   ratesError: string | null;
   refreshRates: () => Promise<void>;
+  ensureRates: () => void;
   addRate: (input: {
     project: string;
     city: string;
@@ -247,6 +249,7 @@ export function PortalProvider({
   const [activePage, setActivePage] = useState<PortalPage>(
     () => firstViewableSection(initialUser.permissions, NAV_ITEMS.map((item) => item.id)) ?? NAV_ITEMS[0].id,
   );
+  const [routeReady, setRouteReady] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [densityCompact, setDensityCompact] = useState(false);
@@ -346,6 +349,7 @@ export function PortalProvider({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from the URL on mount
       setActivePage(section as PortalPage);
     }
+    setRouteReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run exactly once, on mount
   }, []);
 
@@ -390,7 +394,9 @@ export function PortalProvider({
     router.refresh();
   }, [router]);
 
+  const candidatesRequested = useRef(false);
   const refreshRealCandidates = useCallback(async () => {
+    candidatesRequested.current = true;
     setRealCandidatesLoading(true);
     setRealCandidatesError(null);
     try {
@@ -402,10 +408,16 @@ export function PortalProvider({
     }
   }, []);
 
+  const ensureRealCandidates = useCallback(() => {
+    if (can("candidates") && !candidatesRequested.current) void refreshRealCandidates();
+  }, [can, refreshRealCandidates]);
+
+  const needRealCandidates = routeReady && can("candidates") && (activePage === "candidates" || selectedRealCandidateId !== null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
-    refreshRealCandidates();
-  }, [refreshRealCandidates]);
+    if (!needRealCandidates) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
+    ensureRealCandidates();
+  }, [needRealCandidates, ensureRealCandidates]);
 
   const addRealCandidate = useCallback(
     async (input: CandidateInsert) => {
@@ -478,10 +490,12 @@ export function PortalProvider({
     }
   }, []);
 
+  const needListOptions = routeReady && (["demand","addresses","candidates","vacancies","rates","knowledge","quality","settings"].includes(activePage) || selectedRealCandidateId !== null || selectedAddressId !== null || selectedRateId !== null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    if (!needListOptions) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshListOptions();
-  }, [refreshListOptions]);
+  }, [needListOptions, refreshListOptions]);
 
   const addListOption = useCallback(
     async (listType: CandidateListType, value: string) => {
@@ -589,10 +603,12 @@ export function PortalProvider({
     }
   }, [demandWindow]);
 
+  const needDemand = routeReady && can("demand") && activePage === "demand";
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    if (!needDemand) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshDemand();
-  }, [refreshDemand]);
+  }, [needDemand, refreshDemand]);
 
   const upsertDemandCell = useCallback(
     async (project: string, city: string, position: string, demandDate: string, plannedCount: number) => {
@@ -692,10 +708,12 @@ export function PortalProvider({
     }
   }, []);
 
+  const needDemandRowMeta = routeReady && can("demand") && (activePage === "demand" || activePage === "addresses" || selectedAddressId !== null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    if (!needDemandRowMeta) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshDemandRowMeta();
-  }, [refreshDemandRowMeta]);
+  }, [needDemandRowMeta, refreshDemandRowMeta]);
 
   const updateDemandRowMeta = useCallback(
     async (
@@ -747,10 +765,12 @@ export function PortalProvider({
     }
   }, []);
 
+  const needAddresses = routeReady && can("addresses") && (activePage === "addresses" || selectedAddressId !== null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    if (!needAddresses) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshAddresses();
-  }, [refreshAddresses]);
+  }, [needAddresses, refreshAddresses]);
 
   const addAddress = useCallback(
     async (input: AddressInsert) => {
@@ -875,10 +895,12 @@ export function PortalProvider({
     }
   }, []);
 
+  const needVacancyProjects = routeReady && can("vacancies") && (activePage === "vacancies" || activePage === "knowledge");
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    if (!needVacancyProjects) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshVacancyProjects();
-  }, [refreshVacancyProjects]);
+  }, [needVacancyProjects, refreshVacancyProjects]);
 
   const openVacancyProjectDrawer = useCallback((id: string) => setSelectedVacancyProjectId(id), []);
   const closeVacancyProjectDrawer = useCallback(() => setSelectedVacancyProjectId(null), []);
@@ -943,7 +965,9 @@ export function PortalProvider({
     [pushToast, refreshVacancyProjects, openVacancyProjectDrawer],
   );
 
+  const ratesRequested = useRef(false);
   const refreshRates = useCallback(async () => {
+    ratesRequested.current = true;
     setRatesLoading(true);
     setRatesError(null);
     try {
@@ -959,10 +983,16 @@ export function PortalProvider({
     }
   }, []);
 
+  const ensureRates = useCallback(() => {
+    if (can("rates") && !ratesRequested.current) void refreshRates();
+  }, [can, refreshRates]);
+
+  const needRates = routeReady && can("rates") && (activePage === "rates" || selectedRateId !== null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
-    refreshRates();
-  }, [refreshRates]);
+    if (!needRates) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
+    ensureRates();
+  }, [needRates, ensureRates]);
 
   const addRate = useCallback(
     async (input: {
@@ -1081,6 +1111,7 @@ export function PortalProvider({
       realCandidatesLoading,
       realCandidatesError,
       refreshRealCandidates,
+      ensureRealCandidates,
       addRealCandidate,
       saveRealCandidate,
       archiveRealCandidate,
@@ -1139,6 +1170,7 @@ export function PortalProvider({
       ratesLoading,
       ratesError,
       refreshRates,
+      ensureRates,
       addRate,
       saveRate,
       deleteRateRecord,
@@ -1170,6 +1202,7 @@ export function PortalProvider({
       realCandidatesLoading,
       realCandidatesError,
       refreshRealCandidates,
+      ensureRealCandidates,
       addRealCandidate,
       saveRealCandidate,
       archiveRealCandidate,
@@ -1228,6 +1261,7 @@ export function PortalProvider({
       ratesLoading,
       ratesError,
       refreshRates,
+      ensureRates,
       addRate,
       saveRate,
       deleteRateRecord,

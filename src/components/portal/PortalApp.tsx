@@ -1,11 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { PortalProvider, usePortal } from "@/components/portal/context/PortalContext";
 import { Sidebar } from "@/components/portal/layout/Sidebar";
 import { Topbar } from "@/components/portal/layout/Topbar";
 import { MobileTabBar } from "@/components/portal/layout/MobileTabBar";
 import { ToastStack } from "@/components/portal/ui/ToastStack";
-import { EmptyState } from "@/components/portal/ui/StateViews";
+import { EmptyState, SkeletonRows } from "@/components/portal/ui/StateViews";
 import { OverviewSection } from "@/components/portal/sections/OverviewSection";
 import { DemandSection } from "@/components/portal/sections/demand";
 import { AddressesSection, AddressDrawer } from "@/components/portal/sections/addresses";
@@ -22,6 +23,19 @@ import { SettingsSection } from "@/components/portal/sections/settings";
 import { SectionErrorBoundary } from "@/components/portal/ui/SectionErrorBoundary";
 import type { PortalUser } from "@/lib/supabase/portalAuth.types";
 import styles from "./PortalApp.module.css";
+
+const DemandSection = dynamic(() => import("@/components/portal/sections/demand/DemandSection").then(m => m.DemandSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const AddressesSection = dynamic(() => import("@/components/portal/sections/addresses/AddressesSection").then(m => m.AddressesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const AddressDrawer = dynamic(() => import("@/components/portal/sections/addresses/AddressDrawer").then(m => m.AddressDrawer), { loading: () => null, ssr: false });
+const CandidatesSection = dynamic(() => import("@/components/portal/sections/candidates/CandidatesSection").then(m => m.CandidatesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const RealCandidateDrawer = dynamic(() => import("@/components/portal/sections/candidates/RealCandidateDrawer").then(m => m.RealCandidateDrawer), { loading: () => null, ssr: false });
+const StaffSection = dynamic(() => import("@/components/portal/sections/staff/StaffSection").then(m => m.StaffSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const KnowledgeSection = dynamic(() => import("@/components/portal/sections/knowledge/KnowledgeSection").then(m => m.KnowledgeSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const VacanciesSection = dynamic(() => import("@/components/portal/sections/vacancies/VacanciesSection").then(m => m.VacanciesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const RatesSection = dynamic(() => import("@/components/portal/sections/rates/RatesSection").then(m => m.RatesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const RateDrawer = dynamic(() => import("@/components/portal/sections/rates/RateDrawer").then(m => m.RateDrawer), { loading: () => null, ssr: false });
+const QualitySection = dynamic(() => import("@/components/portal/sections/quality/QualitySection").then(m => m.QualitySection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const SettingsSection = dynamic(() => import("@/components/portal/sections/settings/SettingsSection").then(m => m.SettingsSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
 
 function ActiveSection() {
   const { activePage, can } = usePortal();
@@ -94,9 +108,9 @@ function PortalShell() {
         </main>
       </div>
       <MobileTabBar />
-      <RealCandidateDrawer candidateId={selectedRealCandidateId} />
-      <AddressDrawer addressId={selectedAddressId} />
-      <RateDrawer rateId={selectedRateId} />
+      {selectedRealCandidateId && <SectionErrorBoundary><RealCandidateDrawer candidateId={selectedRealCandidateId} /></SectionErrorBoundary>}
+      {selectedAddressId && <SectionErrorBoundary><AddressDrawer addressId={selectedAddressId} /></SectionErrorBoundary>}
+      {selectedRateId && <SectionErrorBoundary><RateDrawer rateId={selectedRateId} /></SectionErrorBoundary>}
       <ToastStack />
     </div>
   );

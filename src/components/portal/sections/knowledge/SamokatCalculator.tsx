@@ -1,5 +1,5 @@
 "use client";
-import {useMemo,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {usePortal} from "@/components/portal/context/PortalContext";
 import {Button} from "@/components/portal/ui/Button";
 import {joinRatesWithCards} from "../rates/rateMetrics";
@@ -10,8 +10,9 @@ const rub=(n:number|null)=>n===null?"—":n.toLocaleString("ru-RU",{maximumFract
 const amount=(n:number|null)=>n===null?"—":n.toLocaleString("ru-RU",{maximumFractionDigits:2});
 const range=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 export function SamokatCalculator({onCopy}:{onCopy:(text:string)=>Promise<void>}){
- const {rates,rateCards,ratesLoading,ratesError,refreshRates,can}=usePortal();
+ const {rates,rateCards,ratesLoading,ratesError,refreshRates,ensureRates,can}=usePortal();
  const allowed=can("rates");
+ useEffect(()=>{if(allowed)ensureRates();},[allowed,ensureRates]);
  const rows=useMemo(()=>allowed?courierRates(joinRatesWithCards(rates,rateCards)):[],[allowed,rates,rateCards]);
  const [city,setCity]=useState("");
  const [entity,setEntity]=useState("");
