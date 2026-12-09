@@ -11,6 +11,7 @@ import type { QualityChecklistRow, QualityDepartment } from "@/lib/supabase/qual
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
+import { sourceSpec } from "./managerSourceModel";
 import { ManagerTemplatePreview } from "./ManagerTemplatePreview";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { checklistCoverage } from "./checklistCoverage";
@@ -147,7 +148,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
 
       {!loading && !failed && rows.length > 0 && (
         <div className={styles.checklistCards}>
-          {rows.map((row) => (
+          {rows.filter(row=>!sourceSpec(row.source_spec)?.historical).map((row) => (
             <article key={row.id} className={styles.checklistCard} data-archived={row.archived_at ? "true" : undefined}>
               <div className={styles.checklistCardMain}>
                 <h4>{row.title}</h4>

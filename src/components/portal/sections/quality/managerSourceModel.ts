@@ -4,8 +4,8 @@ export interface SourceRule {
  row:number; number:string|number; criteria:string; pointsLabel:string; yesPoints:number; partialPoints:number; allowed:string[];
 }
 export interface SourceMetric {label:string;kind:"item"|"block";row?:number;block?:number;formula:string}
-export interface SourceSpec {sourceUrl:string;sheet:string;sourceProject:string;hiddenTest:boolean;totalFormula:string;headers:string[];metrics:SourceMetric[];legend:string[];blockMax:number[]}
-export interface ManagerDetails {evidence:string;strengths:string;weaknesses:string;conclusion:string;template_title?:string;source_url?:string;metrics?:{label:string;kind:"item"|"block";value:number|null}[]}
+export interface SourceSpec {historical?:boolean;sourceUrl:string;sheet:string;sourceProject:string;hiddenTest:boolean;totalFormula:string;headers:string[];metrics:SourceMetric[];legend:string[];blockMax:number[]}
+export interface ManagerDetails {historical?:boolean;source_sheet?:string;source_key?:string;evidence:string;strengths:string;weaknesses:string;conclusion:string;template_title?:string;source_url?:string;metrics?:{label:string;kind:"item"|"block";value:number|null}[]}
 export type ManagerAnswer={value:0|1|2|null;note:string};
 export type ManagerAnswers=Record<string,ManagerAnswer>;
 export const emptyDetails:ManagerDetails={evidence:"",strengths:"",weaknesses:"",conclusion:""};

@@ -122,6 +122,7 @@ export function ReviewDrawer({
 
         {!loading && review && (
           <>
+            {details.historical&&<div className={primitives.banner}>Историческая проверка из таблицы{details.source_sheet?" · "+details.source_sheet:""}. Исходные ответы и баллы сохранены без пересчёта.{details.source_url&&<p><a href={details.source_url} target="_blank" rel="noreferrer">Открыть исходную проверку ↗</a></p>}</div>}
             {review.archived_at && (
               <div className={primitives.banner}>
                 Проверка в архиве: она не попадает ни в реестр, ни в сводки.
@@ -270,7 +271,7 @@ export function ReviewDrawer({
       <footer className={styles.drawerFoot}>
         {canEdit("quality") && data && (
           <>
-            {!data.review.archived_at && (
+            {!data.review.archived_at && !details.historical && (
               <Button variant="primary" onClick={() => onEdit(data)}>
                 Редактировать
               </Button>
