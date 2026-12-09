@@ -21,7 +21,8 @@ export function VacancyRatePassport({ projectTitle, rateId, onRateChange }: { pr
       .sort((a,b) => a.card.city.localeCompare(b.card.city, "ru") || a.rate.position.localeCompare(b.rate.position, "ru") || a.card.legal_entity.localeCompare(b.card.legal_entity, "ru"));
   }, [allowed, projectTitle, rates, rateCards]);
   const cities = [...new Set(rows.map(({ card }) => card.city))];
-  const currentCity = cities.includes(city) ? city : "";
+  const selectedCity = rows.find(({rate})=>rate.id===rateId)?.card.city;
+  const currentCity = selectedCity ?? (cities.includes(city) ? city : "");
   const options = rows.filter(({ card }) => card.city === currentCity);
   const selected = options.find(({ rate }) => rate.id === rateId);
   if (!allowed || projectTitle.toLowerCase().includes("патент")) return null;

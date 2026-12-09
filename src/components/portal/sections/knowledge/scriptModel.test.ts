@@ -7,6 +7,8 @@ describe("script personalization",()=>{
  it("keeps patent role separate from requested position",()=>expect(personalize("[название должности]",{position:"Курьер"})).toBe("[название должности]"));
  it("distinguishes two income values",()=>expect(personalize("в среднем [сумма], за смену примерно [сумма]",{average:"100",shiftIncome:"2000"})).toBe("в среднем 100, за смену примерно 2000"));
  it("preserves source content in grouped stages",()=>expect(scriptSections("Текст\nПриветствие👋\nДобрый день\nОФОРМЛЕНИЕ\nПеречень документов").map(x=>x.lines)).toEqual([["Текст"],["Добрый день"],["Перечень документов"]]));
+ it("fills known live tariff slots without replacing fixed amounts",()=>expect(personalize("при графике ___ выходит ___ смен в месяц, при ставке ___ руб/час это составит ___ руб в месяц. Бонус 5000 рублей.",{schedule:"5/2",shifts:"22",hourRate:"300",monthly:"52800"})).toBe("при графике 5/2 выходит 22 смен в месяц, при ставке 300 руб/час это составит 52800 руб в месяц. Бонус 5000 рублей."));
+ it("leaves missing salary slots unchanged",()=>expect(personalize("[доход за месяц]",{hourRate:"200"})).toBe("[доход за месяц]"));
  it("keeps adjacent headings",()=>expect(scriptSections("Приветствие\nОФОРМЛЕНИЕ\nДокументы").map(x=>x.title)).toEqual(["Приветствие","ОФОРМЛЕНИЕ","Документы"]));
  it("does not fill an empty recruiter slot with candidate name",()=>expect(personalize("Меня зовут [Имя].",{candidate:"Анна"})).toBe("Меня зовут [Имя]."));
 });
