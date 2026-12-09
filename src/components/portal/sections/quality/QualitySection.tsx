@@ -14,6 +14,7 @@ import type { QualityChecklistRow, QualityDepartment, QualityKind, QualityReview
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { ReviewDrawer } from "./ReviewDrawer";
+import { ManagerReviewForm } from "./ManagerReviewForm";
 import { ReviewFormModal } from "./ReviewFormModal";
 import { ReviewsTable } from "./ReviewsTable";
 import { ChecklistsPanel } from "./ChecklistsPanel";
@@ -171,7 +172,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
             <Icon name="search" size={16} />
             <input
               type="text"
-              placeholder="Номер лида или сотрудник"
+              placeholder={department==="manager"?"№ проверки или менеджер":"Номер лида или сотрудник"}
               value={filters.search}
               onChange={(event) => setFilter("search", event.target.value)}
             />
@@ -253,7 +254,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
         )}
       </Panel>
 
-      {formOpen && (
+      {formOpen && (department==="manager" ? <ManagerReviewForm checklists={checklists} existing={editing} onClose={()=>{setFormOpen(false);setEditing(null);}} onSaved={registry.reload}/> : (
         <ReviewFormModal
           department={department}
           checklists={checklists}
@@ -264,7 +265,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           }}
           onSaved={registry.reload}
         />
-      )}
+      ))}
 
       {openReviewId && (
         <ReviewDrawer

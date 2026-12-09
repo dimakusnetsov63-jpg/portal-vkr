@@ -11,6 +11,7 @@ import type { QualityChecklistRow, QualityDepartment } from "@/lib/supabase/qual
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
+import { ManagerTemplatePreview } from "./ManagerTemplatePreview";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { checklistCoverage } from "./checklistCoverage";
 import { kindLabels } from "./qualityOptions";
@@ -83,6 +84,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
   }
 
   if (editing) {
+    if(department==="manager"&&editing.id&&rows.find(r=>r.id===editing.id)?.source_spec)return <ManagerTemplatePreview id={editing.id} onClose={()=>setEditing(null)}/>;
     return (
       <ChecklistEditor
         department={department}
@@ -101,10 +103,10 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
     <>
       <div className={primitives.toolbar}>
         <p className={primitives.muted} style={{ margin: 0 }}>
-          Шаблон подбирается по виду проверки и проекту: сначала шаблон проекта, при его отсутствии — общий.
+          {department==="manager"?"Тайные проверки: отдельный шаблон каждого проекта и направления из исходника. Проекты без шаблона не используют чужой.":"Шаблон подбирается по виду проверки и проекту: сначала шаблон проекта, при его отсутствии — общий."}
         </p>
         <div className={primitives.spacer} />
-        {editable && (
+        {editable && department!=="manager" && (
           <Button variant="primary" size="sm" onClick={() => setEditing({ id: null })}>
             <Icon name="plus" size={14} />
             Новый шаблон
@@ -119,7 +121,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
         переназначили на один проект, и остальные двадцать молча остались
         без шаблона; заметить это было негде.
       */}
-      {!loading && !failed && (
+      {!loading && !failed && department!=="manager" && (
         <div className={styles.coverage}>
           {coverage.map((kind) => (
             <p key={kind.kind}>
@@ -163,16 +165,14 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
 
               <div className={styles.checklistCardActions}>
                 <Button size="sm" onClick={() => setEditing({ id: row.id })}>
-                  {editable ? "Открыть" : "Посмотреть"}
+                  {row.source_spec?"Посмотреть критерии":editable?"Открыть":"Посмотреть"}
                 </Button>
-                {editable && (
+                {editable && (department!=="manager" || !!row.source_spec) && (
                   <>
                     {/* Копия — главная причина, по которой редактор вообще
                         имеет смысл: в «Прослушке КЦ» тридцать пять пунктов,
                         и проектный вариант никто не станет набирать заново. */}
-                    <Button size="sm" onClick={() => setEditing({ id: null, copyOf: row.id })}>
-                      Копировать
-                    </Button>
+                    {department!=="manager"&&<Button size="sm" onClick={() => setEditing({ id: null, copyOf: row.id })}>Копировать</Button>}
                     <Button size="sm" danger disabled={busyId === row.id} onClick={() => void toggleArchived(row)}>
                       {row.archived_at ? "Вернуть" : "В архив"}
                     </Button>

@@ -38,7 +38,7 @@ const CELL: Record<ReviewColumnId, (review: QualityReviewRow) => ReactNode> = {
     </div>
   ),
   reviewDate: (review) => <span className={primitives.mono}>{fmtDate(new Date(review.review_date))}</span>,
-  lead: (review) => <span className={`${primitives.mono} ${primitives.muted}`}>{review.crm_lead_id}</span>,
+  lead: (review) => <span className={`${primitives.mono} ${primitives.muted}`}>{review.department==="manager"?review.review_number??"—":review.crm_lead_id??"—"}</span>,
   project: (review) => review.project,
   kind: (review) => <span className={primitives.muted}>{kindLabels(review.department)[review.kind as "call" | "refusal"]}</span>,
   total: (review) => (
@@ -116,7 +116,9 @@ export function ReviewsTable({
     });
   }
 
-  const columns = REVIEW_COLUMNS.filter((column) => visible.includes(column.id));
+  const isManager=rows[0]?.department==="manager";
+  const availableColumns=REVIEW_COLUMNS.filter(c=>!isManager||!["violation","objection"].includes(c.id)).map(c=>isManager&&c.id==="lead"?{...c,label:"№ проверки"}:c);
+  const columns = availableColumns.filter((column) => visible.includes(column.id));
 
   return (
     <div className={primitives.tableWrap}>
@@ -133,7 +135,7 @@ export function ReviewsTable({
         {settingsOpen && (
           <DropdownPanel narrow>
             <div className={styles.columnPicker}>
-              {REVIEW_COLUMNS.map((column) => (
+              {availableColumns.map((column) => (
                 <label key={column.id} className={primitives.checkLabel}>
                   <input
                     type="checkbox"

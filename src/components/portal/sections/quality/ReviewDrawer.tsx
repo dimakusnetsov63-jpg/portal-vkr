@@ -12,6 +12,7 @@ import type { QualityReviewWithScores } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { CALL_TYPE_LABELS, kindLabels, STATUS_LABELS, formatPercent, leadUrl, scoreTone } from "./qualityOptions";
+import { managerDetails, evidenceLinks, sourceRule } from "./managerSourceModel";
 import { buildReviewSnapshot, formatAnswer } from "./reviewSnapshot";
 
 /**
@@ -86,6 +87,8 @@ export function ReviewDrawer({
   }
 
   const review = data?.review;
+  const isManager=review?.department==="manager"&&!!review.manager_details;
+  const details=managerDetails(review?.manager_details??null);
 
   // Проверка рисуется из собственных ответов: каждый несёт снимок
   // формулировки, блока и порядка на момент сохранения. К шаблону здесь
@@ -144,20 +147,16 @@ export function ReviewDrawer({
 
             <dl className={primitives.kvList}>
               <div className={primitives.kvRow}>
-                <dt>Лид</dt>
-                <dd>
-                  <a href={leadUrl(review.crm_lead_id)} target="_blank" rel="noreferrer">
-                    {review.crm_lead_id}
-                  </a>
-                </dd>
+                <dt>{isManager?"№ проверки":"Лид"}</dt>
+                <dd>{isManager?review.review_number:review.crm_lead_id!==null?<a href={leadUrl(review.crm_lead_id)} target="_blank" rel="noreferrer">{review.crm_lead_id}</a>:"—"}</dd>
               </div>
               <div className={primitives.kvRow}>
                 <dt>Проверяющий</dt>
                 <dd>{review.reviewer_name}</dd>
               </div>
               <div className={primitives.kvRow}>
-                <dt>Дата звонка</dt>
-                <dd>{review.call_date ? fmtDate(new Date(review.call_date)) : "—"}</dd>
+                <dt>{isManager?"Дата начала проверки":"Дата звонка"}</dt>
+                <dd>{isManager?fmtDate(new Date(review.review_date)):review.call_date ? fmtDate(new Date(review.call_date)) : "—"}</dd>
               </div>
               {/*
                 Тип звонка, должность, город, целевой лид и число исходящих
@@ -227,8 +226,8 @@ export function ReviewDrawer({
                     <div className={styles.checklistItems}>
                       {group.items.map((item) => (
                         <div key={item.itemId} className={styles.checklistItem}>
-                          <div className={styles.checklistItemTitle}>{item.title}</div>
-                          <div className={primitives.muted}>{formatAnswer(item)}</div>
+                          <div className={styles.checklistItemTitle}>{item.title}{isManager&&(()=>{const rule=sourceRule(data?.scores.find(s=>s.item_id===item.itemId)?.source_rule??null);return rule?<details className={styles.managerCriteria}><summary>Критерии · {rule.yesPoints} балл. максимум</summary><div className={styles.managerText}>{rule.criteria}</div></details>:null;})()}{item.note&&<p className={styles.managerText}>Комментарий: {item.note}</p>}</div>
+                          <div className={primitives.muted}>{formatAnswer(item)}{isManager&&(()=>{const rule=sourceRule(data?.scores.find(s=>s.item_id===item.itemId)?.source_rule??null);return rule&&item.value!==null?" · "+(item.value===2?rule.yesPoints:item.value===1?rule.partialPoints:0)+" балл.":"";})()}</div>
                         </div>
                       ))}
                     </div>
@@ -237,6 +236,7 @@ export function ReviewDrawer({
               </div>
             )}
 
+            {isManager&&<><h4 className={styles.blockTitle}>{details.template_title??"Тайная проверка"}</h4>{([["evidence","Доказательная база"],["strengths","Сильные стороны"],["weaknesses","Слабые стороны"],["conclusion","Выводы"]] as const).map(([k,label])=><div key={k}><h4 className={styles.blockTitle}>{label}</h4><p className={styles.managerText}>{details[k]||"—"}</p>{k==="evidence"&&evidenceLinks(details.evidence).map(url=><p key={url}><a href={url} target="_blank" rel="noreferrer">Открыть доказательство ↗</a></p>)}</div>)}{details.metrics?.length&&<details className={styles.managerCriteria}><summary>Показатели по формулам исходника</summary><dl className={primitives.kvList}>{details.metrics.map((m,i)=><div key={i} className={primitives.kvRow}><dt>{m.label}</dt><dd>{m.value??"—"}{m.kind==="block"?"%":""}</dd></div>)}</dl></details>}</>}
             {review.recommendations && (
               <div>
                 <h4 className={styles.blockTitle}>Рекомендации и комментарии</h4>

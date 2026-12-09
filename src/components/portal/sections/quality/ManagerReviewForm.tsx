@@ -1,0 +1,83 @@
+"use client";
+import {useEffect,useMemo,useState} from "react";
+import {usePortal} from "@/components/portal/context/PortalContext";
+import {Badge} from "@/components/portal/ui/Badge";
+import {Button} from "@/components/portal/ui/Button";
+import {Combobox} from "@/components/portal/ui/Combobox";
+import {Modal} from "@/components/portal/ui/Modal";
+import {activeListOptions} from "@/lib/portal/candidateOptions";
+import {getChecklistTree,saveReview} from "@/lib/supabase/qualityRepo";
+import type {QualityChecklistRow,QualityChecklistTree,QualityReviewWithScores} from "@/lib/supabase/quality.types";
+import primitives from "@/components/portal/ui/primitives.module.css";
+import styles from "./QualitySection.module.css";
+import {ManagerSourceFields} from "./ManagerSourceFields";
+import {emptyDetails,evidenceLinks,managerDetails,sourceScore,sourceSpec,sourceTemplates,type ManagerAnswers,type ManagerDetails} from "./managerSourceModel";
+import {todayIso} from "./qualityFilters";
+
+export function ManagerReviewForm({checklists,existing,onClose,onSaved}:{checklists:QualityChecklistRow[];existing:QualityReviewWithScores|null;onClose:()=>void;onSaved:()=>void}){
+ const {listOptions,currentUser,pushToast}=usePortal();
+ const review=existing?.review;
+ const [project,setProject]=useState(review?.project??"");
+ const [chosen,setChosen]=useState(review?.checklist_id??"");
+ const [number,setNumber]=useState(review?.review_number??"");
+ const [date,setDate]=useState(review?.review_date??todayIso());
+ const [reviewer,setReviewer]=useState(review?.reviewer_name??(currentUser.full_name||currentUser.login));
+ const [employee,setEmployee]=useState(review?.employee_name??"");
+ const [details,setDetails]=useState<ManagerDetails>(()=>review?managerDetails(review.manager_details):{...emptyDetails});
+ const [recommendations,setRecommendations]=useState(review?.recommendations??"");
+ const [isCase,setIsCase]=useState(review?.is_case??false);
+ const [caseComment,setCaseComment]=useState(review?.case_comment??"");
+ const [answers,setAnswers]=useState<ManagerAnswers>(()=>Object.fromEntries((existing?.scores??[]).map(s=>[s.item_id,{value:s.value===0||s.value===1||s.value===2?s.value:null,note:s.note??""}])));
+ const [treeState,setTreeState]=useState<{id:string;tree:QualityChecklistTree|null;error:string}|null>(null);
+ const [retry,setRetry]=useState(0),[saving,setSaving]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState("");
+ const templates=useMemo(()=>sourceTemplates(checklists),[checklists]);
+ const options=useMemo(()=>[...new Set([...activeListOptions(listOptions,"project").map(o=>o.value),...templates.map(t=>t.project??"").filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"ru")),[templates,listOptions]);
+ const projectTemplates=templates.filter(t=>t.project===project);
+ const selectedId=review?.checklist_id??(projectTemplates.find(t=>t.id===chosen)?.id??(projectTemplates.length===1?projectTemplates[0].id:""));
+ const tree=treeState?.id===selectedId?treeState.tree:null;
+ const treeError=treeState?.id===selectedId?treeState.error:"";
+ const spec=tree?sourceSpec(tree.checklist.source_spec):null;
+ const score=sourceScore(tree,answers);
+ const employeeOptions=useMemo(()=>activeListOptions(listOptions,"manager").map(o=>o.value),[listOptions]);
+ useEffect(()=>{if(!selectedId)return;let cancelled=false;async function load(){try{const loaded=await getChecklistTree(selectedId);if(!cancelled)setTreeState({id:selectedId,tree:loaded,error:""});}catch{if(!cancelled)setTreeState({id:selectedId,tree:null,error:"Не удалось загрузить шаблон"});}}void load();return()=>{cancelled=true;};},[selectedId,retry]);
+ function close(){if(saving)return;if(!dirty||window.confirm("Закрыть проверку? Несохранённые изменения пропадут."))onClose();}
+ function selectProject(value:string){if(Object.keys(answers).length&&!window.confirm("При смене проекта ответы сбросятся. Продолжить?"))return;setProject(value);setChosen("");setAnswers({});setDirty(true);}
+ function selectTemplate(value:string){if(Object.keys(answers).length&&!window.confirm("При смене шаблона ответы сбросятся. Продолжить?"))return;setChosen(value);setAnswers({});setDirty(true);}
+ function changeDetail(k:keyof typeof emptyDetails,value:string){setDetails(old=>({...old,[k]:value}));setDirty(true);}
+ async function submit(status:"draft"|"completed"){
+  if(saving)return;
+  if(!tree||!spec||tree.checklist.archived_at){setError("Выберите действующий шаблон проекта.");return;}
+  if(!number.trim()||!date||!reviewer.trim()||!employee.trim()){setError("Заполните номер, дату, проверяющего и проверяемого менеджера.");return;}
+  if(status==="completed"&&(score.unanswered||!evidenceLinks(details.evidence).length)){setError("Ответьте на все пункты и укажите ссылку на звонок или переписку.");return;}
+  if(score.maximum!==100){setError("Некорректный максимум баллов шаблона. Обратитесь к администратору.");return;}
+  setSaving(true);setError("");
+  try{
+   const saved=await saveReview({reviewId:review?.id??null,expectedVersion:review?.version??null,checklistId:tree.checklist.id,kind:"call",crmLeadId:null,reviewNumber:number.trim(),project,employeeName:employee,reviewerName:reviewer,reviewDate:date,managerDetails:{evidence:details.evidence,strengths:details.strengths,weaknesses:details.weaknesses,conclusion:details.conclusion},recommendations,isCase,caseComment,status,answers:tree.groups.flatMap(g=>g.items.map(i=>({itemId:i.id,value:answers[i.id]?.value??null,isNa:false,note:answers[i.id]?.note??null})))});
+   pushToast(status==="draft"?"Черновик сохранён":"Проверка сохранена · "+saved.total_score+" / 100 баллов");
+   onSaved();onClose();
+  }catch(e){setError(e instanceof Error?e.message:"Не удалось сохранить проверку");}finally{setSaving(false);}
+ }
+ return <Modal open wide onClose={close} title={review?"Тайная проверка менеджера":"Новая тайная проверка МПП"} footer={<><div className={styles.formTotal}>Итог: <Badge color={score.total>=90?"green":score.total>=70?"amber":"red"}>{tree?score.total+" / "+score.maximum:"—"}</Badge>{tree&&<span className={primitives.muted}>Осталось {score.unanswered}</span>}</div><div className={primitives.spacer}/><Button onClick={close} disabled={saving}>Отмена</Button><Button disabled={saving||!tree} onClick={()=>void submit("draft")}>Сохранить черновик</Button><Button variant="primary" disabled={saving||!tree||score.unanswered>0} onClick={()=>void submit("completed")}>{saving?"Сохранение…":"Сохранить"}</Button></>}>
+  {error&&<div className={primitives.banner}>{error}</div>}
+  <div className={styles.managerGrid}>
+   <label className={primitives.field}><span>№ проверки</span><input value={number} maxLength={100} onChange={e=>{setNumber(e.target.value);setDirty(true);}}/></label>
+   <label className={primitives.field}><span>Дата начала проверки</span><input type="date" value={date} onChange={e=>{setDate(e.target.value);setDirty(true);}}/></label>
+   <label className={primitives.field}><span>Проект</span><select value={project} disabled={!!review} onChange={e=>selectProject(e.target.value)}><option value="">Выберите проект</option>{options.map(p=><option key={p}>{p}</option>)}</select></label>
+   <label className={primitives.field}><span>Шаблон / направление</span><select value={selectedId} disabled={!!review||!project} onChange={e=>selectTemplate(e.target.value)}><option value="">Выберите шаблон</option>{projectTemplates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}{review&&!projectTemplates.some(t=>t.id===selectedId)&&<option value={selectedId}>{details.template_title??"Сохранённый шаблон"}</option>}</select></label>
+   <label className={primitives.field}><span>Проверяющий</span><input value={reviewer} maxLength={200} onChange={e=>{setReviewer(e.target.value);setDirty(true);}}/></label>
+   <label className={primitives.field}><span>Проверяемый менеджер</span><Combobox value={employee} options={employeeOptions} onChange={v=>{setEmployee(v);setDirty(true);}} placeholder="Фамилия Имя" emptyHint="Введите ФИО менеджера"/></label>
+  </div>
+  {project&&!projectTemplates.length&&!review&&<div className={primitives.banner}>Для этого проекта нет шаблона в предоставленном исходнике. Чужой чек-лист не подставляется.</div>}
+  {selectedId&&!tree&&<div className={primitives.banner}>{treeError||"Загрузка шаблона…"} {treeError&&<Button size="sm" onClick={()=>{setTreeState(null);setRetry(n=>n+1);}}>Повторить</Button>}</div>}
+  {tree&&spec&&<>
+   <div className={styles.managerSourceHeader}><div><strong>{tree.checklist.title}</strong><p className={styles.fieldNote}>Максимум 100 баллов · веса и шкалы из исходной таблицы</p>{spec.hiddenTest&&<p className={styles.fieldNote}>Скрытая тестовая вкладка исходника. Используйте с учётом этого статуса.</p>}</div><a href={spec.sourceUrl} target="_blank" rel="noreferrer">Исходник ↗</a></div>
+   {spec.legend.length>0&&<details className={styles.managerCriteria}><summary>Легенда и инструкция проверяющего (текст исходника)</summary>{spec.legend.map((line,i)=><p key={i} className={styles.managerText}>{line}</p>)}</details>}
+   <ManagerSourceFields tree={tree} answers={answers} disabled={saving} onChange={(id,value,note)=>{setAnswers(old=>({...old,[id]:{value,note}}));setDirty(true);}}/>
+  </>}
+  <div className={styles.managerSourceHeader}><strong>Общие выводы о работе менеджера</strong></div>
+  <div className={styles.managerGrid}>{([["strengths","Сильные стороны"],["weaknesses","Слабые стороны"],["conclusion","Выводы"]] as const).map(([k,label])=><label className={primitives.field} key={k}><span>{label}</span><textarea rows={3} value={details[k]} onChange={e=>changeDetail(k,e.target.value)}/></label>)}<label className={primitives.field}><span>Рекомендации</span><textarea rows={3} maxLength={4000} value={recommendations} onChange={e=>{setRecommendations(e.target.value);setDirty(true);}}/></label></div>
+  <label className={primitives.field}><span>Доказательная база — ссылка на звонок / переписку (обязательно)</span><textarea rows={3} value={details.evidence} onChange={e=>changeDetail("evidence",e.target.value)} placeholder="https://…"/></label>
+  <label className={primitives.checkLabel}><input type="checkbox" checked={isCase} onChange={e=>{setIsCase(e.target.checked);setDirty(true);}}/>Кейс в аудиотеку</label>
+  {isCase&&<label className={primitives.field}><span>Почему это кейс</span><textarea rows={2} maxLength={4000} value={caseComment} onChange={e=>{setCaseComment(e.target.value);setDirty(true);}}/></label>}
+ </Modal>;
+}

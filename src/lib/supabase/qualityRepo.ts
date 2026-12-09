@@ -222,7 +222,7 @@ export async function listReviews(
     // `or` с ilike по employee_name и точным совпадением crm_lead_id: искать
     // «3660718» подстрокой в bigint PostgREST не умеет, да и не нужно.
     query = /^\d+$/.test(term)
-      ? query.eq("crm_lead_id", Number(term))
+      ? (filters.department === "manager" ? query.eq("review_number", term) : query.eq("crm_lead_id", Number(term)))
       : query.ilike("employee_name", `%${term}%`);
   }
 
@@ -280,7 +280,9 @@ export interface SaveReviewInput {
   expectedVersion?: number | null;
   checklistId: string;
   kind: QualityKind;
-  crmLeadId: number;
+  crmLeadId: number | null;
+  reviewNumber?: string;
+  managerDetails?: { evidence: string; strengths: string; weaknesses: string; conclusion: string };
   project: string;
   employeeName: string;
   employeeUserId?: string | null;
@@ -325,6 +327,8 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
       checklist_id: input.checklistId,
       kind: input.kind,
       crm_lead_id: input.crmLeadId,
+      review_number: input.reviewNumber ?? null,
+      manager_details: input.managerDetails ?? null,
       project: input.project,
       employee_name: input.employeeName,
       employee_user_id: input.employeeUserId ?? null,

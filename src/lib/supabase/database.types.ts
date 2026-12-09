@@ -640,6 +640,7 @@ export type Database = {
       }
       quality_checklist_items: {
         Row: {
+          source_rule: Json | null
           allow_na: boolean
           archived_at: string | null
           created_at: string
@@ -653,6 +654,7 @@ export type Database = {
           weight: number
         }
         Insert: {
+          source_rule?: Json | null
           allow_na?: boolean
           archived_at?: string | null
           created_at?: string
@@ -666,6 +668,7 @@ export type Database = {
           weight?: number
         }
         Update: {
+          source_rule?: Json | null
           allow_na?: boolean
           archived_at?: string | null
           created_at?: string
@@ -690,6 +693,8 @@ export type Database = {
       }
       quality_checklists: {
         Row: {
+          template_variant: string
+          source_spec: Json | null
           department: string
           archived_at: string | null
           created_at: string
@@ -705,6 +710,8 @@ export type Database = {
           version: number
         }
         Insert: {
+          template_variant?: string
+          source_spec?: Json | null
           department?: string
           archived_at?: string | null
           created_at?: string
@@ -720,6 +727,8 @@ export type Database = {
           version?: number
         }
         Update: {
+          template_variant?: string
+          source_spec?: Json | null
           department?: string
           archived_at?: string | null
           created_at?: string
@@ -753,6 +762,7 @@ export type Database = {
       }
       quality_review_scores: {
         Row: {
+          source_rule: Json | null
           group_id: string
           group_sort_order: number
           group_title: string
@@ -765,6 +775,7 @@ export type Database = {
           value: number | null
         }
         Insert: {
+          source_rule?: Json | null
           group_id: string
           group_sort_order: number
           group_title: string
@@ -777,6 +788,7 @@ export type Database = {
           value?: number | null
         }
         Update: {
+          source_rule?: Json | null
           group_id?: string
           group_sort_order?: number
           group_title?: string
@@ -807,6 +819,8 @@ export type Database = {
       }
       quality_reviews: {
         Row: {
+          review_number: string | null
+          manager_details: Json | null
           department: string
           archived_at: string | null
           call_date: string | null
@@ -819,7 +833,7 @@ export type Database = {
           created_by: string | null
           created_by_login: string | null
           crm_comment: string | null
-          crm_lead_id: number
+          crm_lead_id: number | null
           employee_name: string
           employee_user_id: string | null
           group_scores: Json
@@ -846,6 +860,8 @@ export type Database = {
           violation: string | null
         }
         Insert: {
+          review_number?: string | null
+          manager_details?: Json | null
           department?: string
           archived_at?: string | null
           call_date?: string | null
@@ -858,7 +874,7 @@ export type Database = {
           created_by?: string | null
           created_by_login?: string | null
           crm_comment?: string | null
-          crm_lead_id: number
+          crm_lead_id: number | null
           employee_name: string
           employee_user_id?: string | null
           group_scores?: Json
@@ -885,6 +901,8 @@ export type Database = {
           violation?: string | null
         }
         Update: {
+          review_number?: string | null
+          manager_details?: Json | null
           department?: string
           archived_at?: string | null
           call_date?: string | null
@@ -897,7 +915,7 @@ export type Database = {
           created_by?: string | null
           created_by_login?: string | null
           crm_comment?: string | null
-          crm_lead_id?: number
+          crm_lead_id?: number | null
           employee_name?: string
           employee_user_id?: string | null
           group_scores?: Json
