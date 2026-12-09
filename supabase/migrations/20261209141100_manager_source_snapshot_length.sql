@@ -1,0 +1,2 @@
+alter table public.quality_review_scores drop constraint quality_review_scores_item_title_len;
+alter table public.quality_review_scores add constraint quality_review_scores_item_title_len check (char_length(item_title)<=500 or (source_rule is not null and char_length(item_title)<=12000));
