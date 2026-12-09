@@ -1602,6 +1602,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      knowledge_catalog: {
+        Args: { p_query?: string }
+        Returns: { id:string; title:string; category:string; project:string; project_option_id:string|null; source_url:string; source_note:string; archived:boolean; created_at:string; updated_at:string; has_body:boolean }[]
+      }
       addresses_document_links_valid: {
         Args: { p_links: Json }
         Returns: boolean

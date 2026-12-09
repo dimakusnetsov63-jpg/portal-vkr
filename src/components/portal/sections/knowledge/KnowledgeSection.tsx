@@ -5,8 +5,9 @@ import { PageHead } from "@/components/portal/ui/PageHead";
 import { Icon } from "@/components/portal/ui/Icon";
 import { Button } from "@/components/portal/ui/Button";
 import { createClient } from "@/lib/supabase/client";
-import { CATEGORIES, searchMaterials, type Material } from "./knowledgeModel";
+import { CATEGORIES, type Material } from "./knowledgeModel";
 import styles from "./KnowledgeSection.module.css";
+import {catalogEntry,filterCatalog,listKnowledgeCatalog,normalizedQuery,type CatalogMaterial} from "./knowledgeCatalog";
 import { ScriptWorkspace } from "./ScriptWorkspace";
 import { StructuredMaterial } from "./StructuredMaterial";
 import { SamokatCalculator } from "./SamokatCalculator";
@@ -18,7 +19,7 @@ const blank: Draft = {title:"",category:"scripts",project:"",project_option_id:n
 export function KnowledgeSection() {
  const {canEdit,pushToast,listOptions,currentUser,can,goto,vacancyProjects,openVacancyProjectDrawer} = usePortal();
  const editAllowed=canEdit("knowledge");
- const [rows,setRows]=useState<Material[]>([]);
+ const [rows,setRows]=useState<CatalogMaterial[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [q,setQ]=useState("");
@@ -30,29 +31,59 @@ export function KnowledgeSection() {
  const [editingId,setEditingId]=useState<string|null>(null);
  const [saving,setSaving]=useState(false);
  const [reload,setReload]=useState(0);
+ const [searchResult,setSearchResult]=useState<{query:string;ids:Set<string>;error:string}|null>(null);
+ const [bodyState,setBodyState]=useState<{key:string;body:string;error:string}|null>(null);
+ const [bodyRetry,setBodyRetry]=useState(0);
+ const [editingVersion,setEditingVersion]=useState<string|null>(null);
+ const normalized=normalizedQuery(q);
  useEffect(()=>{
    let cancelled=false;
    async function load(){
      setLoading(true);setError("");
      try {
-       const db=createClient();const result:Material[]=[];
-       for(let offset=0;;offset+=100){
-         const {data,error}=await db.from("knowledge_materials").select("*").order("title").order("id").range(offset,offset+99);
-         if(error)throw error; result.push(...data);if(data.length<100)break;
-       }
+       const result=await listKnowledgeCatalog();
        if(!cancelled)setRows(result);
      }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Не удалось загрузить материалы");}
      finally{if(!cancelled)setLoading(false);}
    }
    void load();return()=>{cancelled=true;};
  },[reload]);
+ useEffect(()=>{
+   if(!normalized)return;
+   let cancelled=false;
+   const timer=setTimeout(async()=>{
+     try{const found=await listKnowledgeCatalog(normalized);if(!cancelled)setSearchResult({query:normalized,ids:new Set(found.map(r=>r.id)),error:""});}
+     catch{if(!cancelled)setSearchResult({query:normalized,ids:new Set(),error:"Не удалось выполнить поиск по текстам."});}
+   },250);
+   return()=>{cancelled=true;clearTimeout(timer);};
+ },[normalized,reload]);
  const projectOptions=useMemo(()=>listOptions.filter(o=>o.list_type==="project").sort((a,b)=>a.value.localeCompare(b.value,"ru")),[listOptions]);
  const resolvedRows=useMemo(()=>rows.map(r=>({...r,project:projectOptions.find(o=>o.id===r.project_option_id)?.value??r.project})),[rows,projectOptions]);
  const projects=useMemo(()=>[...new Set(resolvedRows.filter(r=>r.archived===archive&&(!category||r.category===category)).map(r=>r.project).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru")),[resolvedRows,archive,category]);
- const filtered=useMemo(()=>searchMaterials(resolvedRows,q,category,project,archive).sort((a,b)=>category==="scripts"?a.project.localeCompare(b.project,"ru")||a.title.localeCompare(b.title,"ru"):a.title.localeCompare(b.title,"ru")),[resolvedRows,q,category,project,archive]);
+ const searching=!!normalized&&searchResult?.query!==normalized;
+ const searchError=normalized&&searchResult?.query===normalized?searchResult.error:"";
+ const matchedIds=normalized?(searchResult?.query===normalized?searchResult.ids:new Set<string>()):null;
+ const filtered=filterCatalog(resolvedRows,matchedIds,category,project,archive).sort((a,b)=>category==="scripts"?a.project.localeCompare(b.project,"ru")||a.title.localeCompare(b.title,"ru"):a.title.localeCompare(b.title,"ru"));
  const selected=filtered.find(r=>r.id===selectedId)??filtered[0];
+ const materialId=selected?.id,materialVersion=selected?.updated_at,hasBody=selected?.has_body;
+ const bodyKey=materialId+":"+materialVersion;
+ useEffect(()=>{
+   if(!materialId||!materialVersion||!hasBody)return;
+   let cancelled=false;
+   async function loadBody(){
+    try{
+     const db=createClient();
+     const {data,error}=await db.from("knowledge_materials").select("body").eq("id",materialId!).eq("updated_at",materialVersion!).single();
+     if(error)throw error;
+     if(!cancelled)setBodyState({key:bodyKey,body:data.body,error:""});
+    }catch{if(!cancelled)setBodyState({key:bodyKey,body:"",error:"Не удалось загрузить текст. Если материал изменился, обновите каталог."});}
+   }
+   void loadBody();return()=>{cancelled=true;};
+ },[materialId,materialVersion,hasBody,bodyKey,bodyRetry]);
+ const material:Material|null=selected&&(!hasBody||bodyState?.key===bodyKey&&!bodyState.error)?{...selected,body:hasBody?bodyState!.body:""}:null;
+ const bodyError=bodyState?.key===bodyKey?bodyState.error:"";
  const reset=()=>{setQ("");setCategory("");setProject("");};
- function startEdit(row?:Material){setEditingId(row?.id??null);setDraft(row?{title:row.title,category:row.category,project:row.project,project_option_id:row.project_option_id,body:row.body,source_url:row.source_url,source_note:row.source_note,archived:row.archived}:{...blank,archived:archive});}
+ function startEdit(row?:Material){setEditingId(row?.id??null);setEditingVersion(row?.updated_at??null);setDraft(row?{title:row.title,category:row.category,project:row.project,project_option_id:row.project_option_id,body:row.body,source_url:row.source_url,source_note:row.source_note,archived:row.archived}:{...blank,archived:archive});}
  function field<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>d?{...d,[key]:value}:null);}
  async function save(){
    if(!draft||!editAllowed||saving)return;
@@ -62,11 +93,12 @@ export function KnowledgeSection() {
      const db=createClient();
      const linked=projectOptions.find(o=>o.id===draft.project_option_id);
      const payload={...draft,title:draft.title.trim(),project:draft.category==="scripts"?(linked?.value??""):draft.project.trim(),project_option_id:draft.category==="scripts"?(linked?.id??null):null};
-     const result=editingId?await db.from("knowledge_materials").update(payload).eq("id",editingId).select().single():await db.from("knowledge_materials").insert(payload).select().single();
+     const result=editingId?await db.from("knowledge_materials").update(payload).eq("id",editingId).eq("updated_at",editingVersion!).select().single():await db.from("knowledge_materials").insert(payload).select().single();
      if(result.error)throw result.error;
-     setRows(old=>[...old.filter(r=>r.id!==result.data.id),result.data].sort((a,b)=>a.title.localeCompare(b.title,"ru")));
+     setRows(old=>[...old.filter(r=>r.id!==result.data.id),catalogEntry(result.data)].sort((a,b)=>a.title.localeCompare(b.title,"ru")));
+     setBodyState({key:result.data.id+":"+result.data.updated_at,body:result.data.body,error:""});
      setArchive(result.data.archived);setSelectedId(result.data.id);reset();setDraft(null);pushToast("Материал сохранён");
-   }catch{pushToast("Не удалось сохранить материал","error");}finally{setSaving(false);}
+   }catch{pushToast("Не удалось сохранить материал. Проверьте, не изменён ли он другим сотрудником.","error");}finally{setSaving(false);}
  }
  async function copy(body:string){try{await navigator.clipboard.writeText(body);pushToast("Текст скопирован");}catch{pushToast("Не удалось скопировать текст","error");}}
  const calculator=selected?isSamokatCalculator(selected):false;
@@ -78,7 +110,7 @@ export function KnowledgeSection() {
  <div className={styles.hero}>
  <div><span className={styles.eyebrow}>РАБОЧАЯ БИБЛИОТЕКА</span><h2>Вся информация для рекрутера</h2><p>Поиск по текстам, проектам и категориям. Архивные версии отделены от основного списка.</p></div>
  {editAllowed&&<Button onClick={()=>startEdit()} variant="primary"><Icon name="plus" size={16}/>Добавить материал</Button>}
- <label className={styles.search}><Icon name="search"/><input aria-label="Поиск в базе знаний" placeholder="Найти скрипт, правило, вопрос…" value={q} onChange={e=>{setQ(e.target.value);}}/></label>
+ <label className={styles.search}><Icon name="search"/><input aria-label="Поиск в базе знаний" placeholder="Найти скрипт, правило, вопрос…" value={q} maxLength={500} onChange={e=>{setQ(e.target.value);}}/></label>
  </div>
  <div className={styles.categories}>
  {CATEGORIES.map(([id,label])=><button type="button" key={id} aria-pressed={category===id} className={category===id?styles.active:""} onClick={()=>{setCategory(category===id?"":id);setProject("");}}><Icon name={id==="scripts"||id==="objections"||id==="messages"?"message":id==="training"?"graduation":id==="rules"?"shield":"file"} size={19}/><strong>{label}</strong><small>{CATEGORY_DETAILS[id].intro}</small><span className={styles.count}>{materialCount(rows.filter(r=>r.archived===archive&&r.category===id).length)}</span></button>)}
@@ -86,19 +118,19 @@ export function KnowledgeSection() {
  <div className={styles.filters}>
  <div className={styles.toggle}><button type="button" aria-pressed={!archive} className={!archive?styles.active:""} onClick={()=>{setArchive(false);setProject("");}}>Основные</button><button type="button" aria-pressed={archive} className={archive?styles.active:""} onClick={()=>{setArchive(true);setProject("");}}>Архив</button></div>
  <select aria-label="Фильтр по проекту" value={project} onChange={e=>{setProject(e.target.value);}}><option value="">Все проекты</option>{projects.map(p=><option key={p}>{p}</option>)}</select>
- <span>{materialCount(filtered.length)}</span><Button variant="ghost" size="sm" onClick={reset}>Сбросить</Button>
+ <span>{searching?"Поиск…":materialCount(filtered.length)}</span><Button variant="ghost" size="sm" onClick={reset}>Сбросить</Button>
  </div>
  {loading?<p>Загрузка базы знаний…</p>:error?<div className={styles.notice}>{error} <Button onClick={()=>setReload(n=>n+1)}>Повторить</Button></div>:<div className={styles.layout}>
  <aside className={styles.list} aria-label="Материалы">
- {filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{isSamokatCalculator(r)?"Интерактивный калькулятор":r.body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
+ {searching?<p className={styles.empty}>Поиск по текстам…</p>:searchError?<div className={styles.notice}>{searchError} <Button size="sm" onClick={()=>{setSearchResult(null);setReload(n=>n+1);}}>Повторить</Button></div>:filtered.length===0?<p className={styles.empty}>Ничего не найдено.</p>:filtered.map((r,i)=><div className={styles.listGroup} key={r.id}>{category==="scripts"&&(i===0||filtered[i-1].project!==r.project)&&<div className={styles.groupTitle}>{r.project||"Общие скрипты"}</div>}<button type="button" className={selected?.id===r.id?styles.selected:""} aria-pressed={selected?.id===r.id} onClick={()=>{setSelectedId(r.id);}}><span>{CATEGORIES.find(([id])=>id===r.category)?.[1]}{r.project?" · "+r.project:""}</span><strong>{r.title}</strong><small>{isSamokatCalculator(r)?"Интерактивный калькулятор":r.has_body?"Текст доступен":"Ссылка на источник"}</small></button></div>)}
  </aside>
  <article className={styles.reader}>
- {selected?<><div className={styles.readerHead}><div><span className={styles.eyebrow}>{CATEGORIES.find(([id])=>id===selected.category)?.[1]}{selected.project?" · "+selected.project:""}</span><h2>{selected.title}</h2></div><div className={styles.actions}>{!calculator&&selected.body&&selected.category!=="scripts"&&<Button size="sm" variant="default" onClick={()=>copy(selected.body)}>Копировать текст</Button>}{vacancy&&selected.category==="scripts"&&<Button size="sm" onClick={()=>{openVacancyProjectDrawer(vacancy.id);goto("vacancies");}}>Условия вакансии</Button>}{editAllowed&&<Button size="sm" onClick={()=>startEdit(selected)}>Редактировать</Button>}</div></div>
+ {selected?<><div className={styles.readerHead}><div><span className={styles.eyebrow}>{CATEGORIES.find(([id])=>id===selected.category)?.[1]}{selected.project?" · "+selected.project:""}</span><h2>{selected.title}</h2></div><div className={styles.actions}>{!calculator&&material?.body&&selected.category!=="scripts"&&<Button size="sm" variant="default" onClick={()=>copy(material.body)}>Копировать текст</Button>}{vacancy&&selected.category==="scripts"&&<Button size="sm" onClick={()=>{openVacancyProjectDrawer(vacancy.id);goto("vacancies");}}>Условия вакансии</Button>}{editAllowed&&<Button size="sm" disabled={!material} onClick={()=>{if(material)startEdit(material);}}>Редактировать</Button>}</div></div>
  {selected.archived&&<p className={styles.notice}>Архивный материал. Не использовать как действующую инструкцию без проверки.</p>}
  {!calculator&&selected.source_note&&<p className={styles.meta}>{selected.source_note}</p>}
  <p className={styles.meta}>Информация из внутреннего источника. Проверяйте актуальность условий и нормативов.</p>
  {!calculator&&selected.source_url.startsWith("https://")&&<a className={styles.link} href={selected.source_url} target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a>}
- {calculator?<SamokatCalculator key={selected.id} onCopy={copy}/>:selected.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={selected} recruiterName={currentUser.full_name} onCopy={copy}/>:selected.body?<StructuredMaterial key={selected.id+":"+selected.updated_at} material={selected} onCopy={copy}/>:<p className={styles.empty}>Этот материал хранится во внешнем источнике. Откройте оригинал по ссылке выше.</p>}
+ {calculator?<SamokatCalculator key={selected.id} onCopy={copy}/>:bodyError?<div className={styles.notice}>{bodyError} <Button size="sm" onClick={()=>{setBodyState(null);setBodyRetry(n=>n+1);setReload(n=>n+1);}}>Повторить</Button></div>:!material?<p>Загрузка текста материала…</p>:material.body&&selected.category==="scripts"?<ScriptWorkspace key={selected.id+":"+selected.updated_at} material={material} recruiterName={currentUser.full_name} onCopy={copy}/>:material.body?<StructuredMaterial key={selected.id+":"+selected.updated_at} material={material} onCopy={copy}/>:<p className={styles.empty}>Этот материал хранится во внешнем источнике. Откройте оригинал по ссылке выше.</p>}
  </>:<p className={styles.empty}>Выберите материал слева.</p>}
  </article>
  </div>}
