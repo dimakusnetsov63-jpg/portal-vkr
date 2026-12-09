@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CityFilter } from "@/components/portal/ui/CityFilter";
+import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -85,7 +87,7 @@ export function AddressesSection() {
       ),
     [listOptions, currentUser.role, currentUser.projects],
   );
-  const cityOptions = useMemo(() => activeListOptions(listOptions, "city").map((o) => o.value), [listOptions]);
+  const cityOptions = useMemo(() => cityOptionsFrom(addresses.filter(a=>!filters.project||a.project===filters.project).map(a=>a.city)), [addresses,filters.project]);
   const positionOptions = useMemo(() => activeListOptions(listOptions, "position").map((o) => o.value), [listOptions]);
   const coordinatorOptions = useMemo(
     () => activeListOptions(listOptions, "coordinator").map((o) => o.value),
@@ -174,14 +176,7 @@ export function AddressesSection() {
             ))}
           </select>
 
-          <select className={primitives.select} value={filters.city} onChange={(e) => setFilter("city", e.target.value)}>
-            <option value="">Все города</option>
-            {cityOptions.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <CityFilter value={filters.city} onChange={(city) => setFilter("city", city)} options={cityOptions} />
 
           <select
             className={primitives.select}

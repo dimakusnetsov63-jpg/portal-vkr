@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -116,7 +117,7 @@ export function DemandSection() {
       ),
     [listOptions, currentUser.role, currentUser.projects],
   );
-  const cityOptions = useMemo(() => activeListOptions(listOptions, "city").map((o) => o.value), [listOptions]);
+  const cityOptions = useMemo(() => cityOptionsFrom(demandRows.filter(r=>!projectFilter||r.project===projectFilter).map(r=>r.city)), [demandRows,projectFilter]);
   const positionOptions = useMemo(() => activeListOptions(listOptions, "position").map((o) => o.value), [listOptions]);
 
   const filtered = useMemo(

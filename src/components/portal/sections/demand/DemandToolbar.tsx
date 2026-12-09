@@ -1,5 +1,6 @@
 "use client";
 
+import { CityFilter } from "@/components/portal/ui/CityFilter";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
 import { DEMAND_ROW_STATUSES, DEMAND_ROW_STATUS_LABELS, type DemandRowStatus } from "./demandRowMeta";
@@ -73,14 +74,7 @@ export function DemandToolbar({
           </option>
         ))}
       </select>
-      <select className={primitives.select} value={city} onChange={(e) => onCityChange(e.target.value)}>
-        <option value="">Все города</option>
-        {cityOptions.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+      <CityFilter value={city} onChange={onCityChange} options={cityOptions} />
       <select className={primitives.select} value={position} onChange={(e) => onPositionChange(e.target.value)}>
         <option value="">Все должности</option>
         {positionOptions.map((p) => (
