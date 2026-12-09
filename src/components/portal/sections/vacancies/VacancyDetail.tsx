@@ -30,10 +30,12 @@ import { guessSectionIcon, VACANCY_SECTION_SUGGESTIONS } from "./vacancyOptions"
 import { buildDraftFromTree, reorderFields, reorderSections, sectionHasVisibleContent, sectionMatchesQuery } from "./vacancyTreeDraft";
 import styles from "./VacancyDetail.module.css";
 import { VacancyRatePassport } from "./VacancyRatePassport";
+import { VacancyScripts } from "./VacancyScripts";
 
 export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const {
     pushToast,
+    can,
     listOptions,
     refreshVacancyProjects,
     archiveVacancyProjectRecord,
@@ -51,6 +53,9 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
   const [versionConflict, setVersionConflict] = useState(false);
 
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [rateId,setRateId]=useState("");
+  const [scriptOpen,setScriptOpen]=useState(false);
+  const [scriptVisited,setScriptVisited]=useState(false);
   const [search, setSearch] = useState("");
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Set<number>>(new Set());
@@ -318,8 +323,11 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
         </div>
       )}
 
-      {!editing && !tree.project.archived_at && <VacancyRatePassport projectTitle={tree.project.title} />}
+      {!editing && !tree.project.archived_at && <VacancyRatePassport projectTitle={tree.project.title} rateId={rateId} onRateChange={setRateId} />}
 
+      {!editing&&!tree.project.archived_at&&can("knowledge")&&<div className={styles.scriptTabs}><button type="button" aria-pressed={!scriptOpen} onClick={()=>setScriptOpen(false)}>Описание вакансии</button><button type="button" aria-pressed={scriptOpen} onClick={()=>{setScriptVisited(true);setScriptOpen(true);}}>Скрипт разговора</button></div>}
+      {!editing&&!tree.project.archived_at&&can("knowledge")&&scriptVisited&&<div hidden={!scriptOpen}><VacancyScripts projectTitle={tree.project.title} rateId={rateId}/></div>}
+      <div hidden={!editing&&scriptOpen&&!tree.project.archived_at&&can("knowledge")} className={styles.descriptionBody}>
       <div className={`${primitives.searchField} ${styles.inPageSearch}`}>
         <Icon name="search" size={14} />
         <input
@@ -439,6 +447,7 @@ export function VacancyDetail({ projectId, canEdit }: { projectId: string; canEd
         </div>
       </div>
 
+      </div>
       {historyOpen && <VacancyHistoryPanel projectId={projectId} onClose={() => setHistoryOpen(false)} />}
     </div>
   );
