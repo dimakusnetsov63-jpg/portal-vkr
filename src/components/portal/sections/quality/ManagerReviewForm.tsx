@@ -11,7 +11,7 @@ import type {QualityChecklistRow,QualityChecklistTree,QualityReviewWithScores} f
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import {ManagerSourceFields} from "./ManagerSourceFields";
-import {emptyDetails,evidenceLinks,managerDetails,sourceScore,sourceSpec,sourceTemplates,type ManagerAnswers,type ManagerDetails} from "./managerSourceModel";
+import {emptyDetails,evidenceLinks,managerDetails,sourceMetricPreview,sourceScore,sourceSpec,sourceTemplates,type ManagerAnswers,type ManagerDetails} from "./managerSourceModel";
 import {todayIso} from "./qualityFilters";
 
 export function ManagerReviewForm({checklists,existing,onClose,onSaved}:{checklists:QualityChecklistRow[];existing:QualityReviewWithScores|null;onClose:()=>void;onSaved:()=>void}){
@@ -73,6 +73,7 @@ export function ManagerReviewForm({checklists,existing,onClose,onSaved}:{checkli
    <div className={styles.managerSourceHeader}><div><strong>{tree.checklist.title}</strong><p className={styles.fieldNote}>Максимум 100 баллов · веса и шкалы из исходной таблицы</p>{spec.hiddenTest&&<p className={styles.fieldNote}>Скрытая тестовая вкладка исходника. Используйте с учётом этого статуса.</p>}</div><a href={spec.sourceUrl} target="_blank" rel="noreferrer">Исходник ↗</a></div>
    {spec.legend.length>0&&<details className={styles.managerCriteria}><summary>Легенда и инструкция проверяющего (текст исходника)</summary>{spec.legend.map((line,i)=><p key={i} className={styles.managerText}>{line}</p>)}</details>}
    <ManagerSourceFields tree={tree} answers={answers} disabled={saving} onChange={(id,value,note)=>{setAnswers(old=>({...old,[id]:{value,note}}));setDirty(true);}}/>
+   <details className={styles.managerCriteria}><summary>Расчётные показатели из исходника</summary><dl className={primitives.kvList}>{sourceMetricPreview(tree,answers).map((m,i)=><div className={primitives.kvRow} key={i}><dt>{m.label}</dt><dd>{m.value??"—"}{m.kind==="block"?"%":""}</dd></div>)}</dl></details>
   </>}
   <div className={styles.managerSourceHeader}><strong>Общие выводы о работе менеджера</strong></div>
   <div className={styles.managerGrid}>{([["strengths","Сильные стороны"],["weaknesses","Слабые стороны"],["conclusion","Выводы"]] as const).map(([k,label])=><label className={primitives.field} key={k}><span>{label}</span><textarea rows={3} value={details[k]} onChange={e=>changeDetail(k,e.target.value)}/></label>)}<label className={primitives.field}><span>Рекомендации</span><textarea rows={3} maxLength={4000} value={recommendations} onChange={e=>{setRecommendations(e.target.value);setDirty(true);}}/></label></div>

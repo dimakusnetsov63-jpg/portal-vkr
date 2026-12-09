@@ -35,3 +35,8 @@ export function sourceScore(tree:QualityChecklistTree|null,answers:ManagerAnswer
  return {groups,total,maximum:groups.reduce((n,g)=>n+g.max,0),unanswered:groups.reduce((n,g)=>n+g.unanswered,0)};
 }
 export function evidenceLinks(text:string){return [...new Set(text.match(/https?:\/\/[^\s<>"']+/gi)??[])];}
+
+export function sourceMetricPreview(tree:QualityChecklistTree,answers:ManagerAnswers){
+ const spec=sourceSpec(tree.checklist.source_spec);const score=sourceScore(tree,answers);const items=tree.groups.flatMap(g=>g.items);
+ return (spec?.metrics??[]).map(m=>{const item=items.find(i=>sourceRule(i.source_rule)?.row===m.row);const v=item?answers[item.id]?.value:null;return {...m,value:m.kind==="block"?score.groups[m.block??-1]?.percent??null:v===2?1:v===1?0.5:0};});
+}

@@ -92,6 +92,7 @@ begin
       raise exception 'Проверка не найдена' using errcode = 'P0002';
     end if;
 
+    if v_source and not exists(select 1 from public.quality_reviews r where r.id=v_review_id and r.checklist_id=v_checklist.id) then raise exception 'Нельзя менять исходный шаблон существующей проверки' using errcode='23514'; end if;
     if not public.portal_has_project(v_current_project) then
       raise exception 'Нет доступа к проекту этой проверки' using errcode = '42501';
     end if;
@@ -294,6 +295,7 @@ begin
 
   -- Расчёт ---------------------------------------------------------------
   if v_source then
+    if (select coalesce(sum(i.weight),0) from public.quality_checklist_items i join public.quality_checklist_groups g on g.id=i.group_id where g.checklist_id=v_checklist.id and i.archived_at is null and g.archived_at is null)<>100 then raise exception 'Максимум баллов исходного шаблона должен быть 100' using errcode='23514'; end if;
     with per_group as (
       select g.id, sum(i.weight)::numeric maximum,
         coalesce(sum(case when s.value=2 then i.weight::numeric when s.value=1 then coalesce((i.source_rule->>'partialPoints')::numeric,0) else 0 end),0) earned
