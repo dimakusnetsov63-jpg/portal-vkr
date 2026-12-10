@@ -400,9 +400,14 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const blockRows=blockIds.map(id=>({id,...blockStats(id,filtered)})).sort((a,b)=>(a.average??101)-(b.average??101));
   const activeBlock=blockIds.includes(block)?block:blockRows[0]?.id;
   function exportCsv(){
-    const cell=(value:unknown)=>{let v=String(value??"");if(/^[\\s]*[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
+    const cell = (value: unknown) => {
+      const text = String(value ?? "");
+      const safe = /^(?:[\t\r\n]|\s*[=+@-])/.test(text) ? "'" + text : text;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const data=[["Дата","Сотрудник","Проект","Город","Проверяющий","Балл"],...filtered.map(r=>[r.review_date,r.employee_name,r.project,r.city,r.reviewer_name,r.total_score])];
-    const url=URL.createObjectURL(new Blob(["\\uFEFF"+data.map(row=>row.map(cell).join(";")).join("\\r\\n")],{type:"text/csv;charset=utf-8"}));
+    const csv = "\uFEFF" + data.map(row => row.map(cell).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a=document.createElement("a");a.href=url;a.download=`${department}-quality.csv`;a.click();URL.revokeObjectURL(url);
   }
   if(loading)return <SkeletonRows rows={8}/>;
