@@ -56,11 +56,11 @@ import { kindLabels } from "./qualityOptions";
  * повторить BUG-03, где средний взвешивали не на то поле и цифра на главном
  * экране тихо врала.
  */
-export function SummaryPanel({ filters }: { filters: QualityFilterState }) {
-  return filters.department === "coordinator" ? <CoordinatorSummary filters={filters} /> : <LegacySummary filters={filters} />;
+export function SummaryPanel({ filters, revision }: { filters: QualityFilterState; revision: number }) {
+  return filters.department === "coordinator" ? <CoordinatorSummary filters={filters} revision={revision} /> : <LegacySummary filters={filters} revision={revision} />;
 }
 
-function LegacySummary({ filters }: { filters: QualityFilterState }) {
+function LegacySummary({ filters, revision }: { filters: QualityFilterState; revision: number }) {
   const [callReport, setCallReport] = useState<QualityReportRow[]>([]);
   const [refusalReport, setRefusalReport] = useState<QualityReportRow[]>([]);
   const [groups, setGroups] = useState<QualityGroupReportRow[]>([]);
@@ -112,7 +112,7 @@ function LegacySummary({ filters }: { filters: QualityFilterState }) {
     return () => {
       cancelled = true;
     };
-  }, [dateFrom, dateTo, project, kind, department]);
+  }, [dateFrom, dateTo, project, kind, department, revision]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- загрузка агрегатов за период
@@ -298,7 +298,7 @@ function coordinatorStats(rows: QualityReviewRow[]) {
     zero: scores.filter(v=>v===0).length, low: scores.filter(v=>v<60).length,
     people: new Set(rows.map(r=>r.employee_name)).size };
 }
-function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
+function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revision:number}) {
   const [rows,setRows]=useState<QualityReviewRow[]>([]);
   const [loading,setLoading]=useState(true);
   const [failed,setFailed]=useState(false);
@@ -338,7 +338,7 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
     }
     void run().catch(()=>{if(!cancelled)setFailed(true);}).finally(()=>{if(!cancelled)setLoading(false);});
     return ()=>{cancelled=true;};
-  },[dateFrom,dateTo,project,kind]);
+  },[dateFrom,dateTo,project,kind,revision]);
   useEffect(()=>{
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load filtered reviews
     return load();
@@ -359,7 +359,7 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
   const series=(name:string,items:QualityReviewRow[])=>({kind:name,label:name,points:months.map(month=>{const stat=coordinatorStats(items.filter(r=>r.review_date.startsWith(month)));return {month,label:monthLabel(month),value:stat.average,reviews:stat.count};})});
   const bars=(items:ReturnType<typeof group>)=>items.map(r=>({label:r.name,value:r.average,note:r.count+" проверок",baseline:total.average,delta:r.average===null||total.average===null?null:r.average-total.average}));
   const table=(items:ReturnType<typeof group>)=><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Название</th><th>Проверок</th><th>Средний балл</th><th>Медиана</th><th>Нулевых</th><th>Ниже 60</th><th>Сотрудников</th><th>Отклонение, п.п.</th></tr></thead><tbody>{items.map(r=><tr key={r.name}><td>{r.name}{r.scored<3&&<small> · мало данных</small>}</td><td>{r.count}</td><td><Badge color={scoreTone(r.average)}>{fmt(r.average)}</Badge></td><td>{fmt(r.median)}</td><td>{r.zero}</td><td>{r.low}</td><td>{r.people}</td><td>{fmt(r.average===null||total.average===null?null:r.average-total.average)}</td></tr>)}</tbody></table></div>;
-  const detailScope=JSON.stringify(filtered.map(r=>r.id).sort());
+  const detailScope=JSON.stringify([revision,filtered.map(r=>[r.id,r.version]).sort()]);
   async function loadDetails(){
     setDetailBusy(true);setDetailError(false);setDetailKey("");
     try{
