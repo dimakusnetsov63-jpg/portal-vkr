@@ -6,6 +6,7 @@ import { useHorizontalScrollSync } from "@/components/portal/ui/useHorizontalScr
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/portal/ui/StateViews";
 import {
   listReviews,
+  getChecklistTree,
   loadObjectionStats,
   loadReport,
   loadReportByGroup,
@@ -299,7 +300,9 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
   const [rows,setRows]=useState<QualityReviewRow[]>([]);
   const [loading,setLoading]=useState(true);
   const [failed,setFailed]=useState(false);
-  const [tab,setTab]=useState<"overview"|"employees"|"projects"|"compare">("overview");
+  const [tab,setTab]=useState<"overview"|"employees"|"projects"|"compare"|"criteria">("overview");
+  const [blockNames,setBlockNames]=useState<Record<string,string>>({});
+  const [block,setBlock]=useState("");
   const [selected,setSelected]=useState<string[]>([]);
   const [search,setSearch]=useState("");
   const [city,setCity]=useState("");
@@ -317,6 +320,13 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
         if(!page.rows.length||offset>=page.total)break;
       }
       if(!cancelled)setRows(all);
+      const ids=[...new Set(all.filter(r=>Object.values(r.group_scores??{}).some(v=>v!==null)).map(r=>r.checklist_id))];
+      const names:Record<string,string>={};
+      for(const id of ids){
+        const tree=await getChecklistTree(id);
+        for(const entry of tree.groups)names[entry.group.id]=entry.group.title;
+      }
+      if(!cancelled)setBlockNames(names);
     }
     void run().catch(()=>{if(!cancelled)setFailed(true);}).finally(()=>{if(!cancelled)setLoading(false);});
     return ()=>{cancelled=true;};
@@ -338,6 +348,13 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
   const series=(name:string,items:QualityReviewRow[])=>({kind:name,label:name,points:months.map(month=>{const stat=coordinatorStats(items.filter(r=>r.review_date.startsWith(month)));return {month,label:month,value:stat.average,reviews:stat.count};})});
   const bars=(items:ReturnType<typeof group>)=>items.map(r=>({label:r.name,value:r.average,note:r.count+" проверок",baseline:total.average,delta:r.average===null||total.average===null?null:r.average-total.average}));
   const table=(items:ReturnType<typeof group>)=><div className={primitives.tableScroll}><table className={primitives.table}><thead><tr><th>Название</th><th>Проверок</th><th>Средний балл</th><th>Медиана</th><th>Нулевых</th><th>Ниже 60</th><th>Сотрудников</th><th>Отклонение от отдела</th></tr></thead><tbody>{items.map(r=><tr key={r.name}><td>{r.name}{r.scored<3&&<small> · мало данных</small>}</td><td>{r.count}</td><td><Badge color={scoreTone(r.average)}>{fmt(r.average)}</Badge></td><td>{fmt(r.median)}</td><td>{r.zero}</td><td>{r.low}</td><td>{r.people}</td><td>{fmt(r.average===null||total.average===null?null:r.average-total.average)}</td></tr>)}</tbody></table></div>;
+  const blockIds=[...new Set(filtered.flatMap(r=>Object.entries(r.group_scores??{}).filter(([,v])=>v!==null).map(([id])=>id)))];
+  const blockStats=(id:string,items:QualityReviewRow[])=>{
+    const values=items.flatMap(r=>{const v=r.group_scores?.[id];return typeof v==="number"&&Number.isFinite(v)?[v]:[];});
+    return {count:values.length,average:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,zero:values.filter(v=>v===0).length,low:values.filter(v=>v<60).length};
+  };
+  const blockRows=blockIds.map(id=>({id,...blockStats(id,filtered)})).sort((a,b)=>(a.average??101)-(b.average??101));
+  const activeBlock=blockIds.includes(block)?block:blockRows[0]?.id;
   function exportCsv(){
     const cell=(value:unknown)=>{let v=String(value??"");if(/^[\\s]*[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
     const data=[["Дата","Сотрудник","Проект","Город","Проверяющий","Балл"],...filtered.map(r=>[r.review_date,r.employee_name,r.project,r.city,r.reviewer_name,r.total_score])];
@@ -355,12 +372,13 @@ function CoordinatorSummary({filters}:{filters:QualityFilterState}) {
       <label>Проверяющий <select value={reviewer} onChange={e=>setReviewer(e.target.value)}><option value="">Все</option>{[...new Set(rows.map(r=>r.reviewer_name))].map(v=><option key={v}>{v}</option>)}</select></label>
       <label>Сортировка <select value={sort} onChange={e=>setSort(e.target.value)}><option value="average">Средний балл</option><option value="count">Количество</option><option value="zero">Нулевые</option></select></label>
     </div>
-    <div style={{display:"flex",gap:12,flexWrap:"wrap",padding:"16px 0"}}>{([["overview","Обзор"],["employees","Сотрудники"],["projects","Проекты"],["compare","Сравнение"]] as const).map(([id,label])=><button type="button" className={styles.chartBack} aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{tab===id?"● ":""}{label}</button>)}</div>
+    <div style={{display:"flex",gap:12,flexWrap:"wrap",padding:"16px 0"}}>{([["overview","Обзор"],["employees","Сотрудники"],["projects","Проекты"],["compare","Сравнение"],["criteria","Критерии"]] as const).map(([id,label])=><button type="button" className={styles.chartBack} aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{tab===id?"● ":""}{label}</button>)}</div>
     {!filtered.length?<EmptyState title="Нет проверок" text="Измените фильтры."/>:<>
     <div className={styles.chartGrid}>{[["Проверок",total.count],["Средний балл",fmt(total.average)],["Медиана",fmt(total.median)],["Координаторов",total.people],["Проектов",projects.length],["Нулевых",total.zero],["Ниже 60",total.low],["Без оценки",total.count-total.scored]].map(([label,value])=><div key={label} style={{padding:12,border:"1px solid currentColor",borderRadius:8}}><div className={styles.fieldNote}>{label}</div><strong style={{fontSize:24}}>{value}</strong></div>)}</div>
     {tab==="overview"&&<><TrendLine series={[series("Отдел",filtered)]} caption="Динамика отдела по месяцам"/><BlockBars bars={bars(projects)} caption="Сравнение проектов" showBaseline/><BlockBars bars={bars(employees.filter(r=>r.scored>=3))} caption="Координаторы с тремя и более оценками" showBaseline/><p className={styles.fieldNote}>Проверок с оценками по блокам: {filtered.filter(r=>Object.values(r.group_scores??{}).some(v=>v!==null)).length} из {total.count}. Исторические записи без детализации не используются для оценки блоков.</p><h3>Зоны внимания</h3>{table(employees.filter(r=>r.low>0))}</>}
     {tab==="employees"&&<>{table(employees)}<h3>Помесячная матрица сотрудников</h3><div className={primitives.tableScroll}><table className={primitives.table}><thead><tr><th>Координатор</th>{months.map(m=><th key={m}>{m}</th>)}</tr></thead><tbody>{employees.map(e=><tr key={e.name}><td>{e.name}</td>{months.map(m=>{const v=coordinatorStats(e.items.filter(r=>r.review_date.startsWith(m))).average;return <td key={m}><Badge color={scoreTone(v)}>{fmt(v)}</Badge></td>;})}</tr>)}</tbody></table></div></>}
     {tab==="projects"&&<>{table(projects)}<TrendLine series={projects.map(p=>series(p.name,p.items))} caption="Динамика проектов"/><h3>Проверяющие</h3>{table(group(r=>r.reviewer_name))}</>}
+    {tab==="criteria"&&<><h3>Качество по блокам чек-листов</h3><p className={styles.fieldNote}>Только фактические оценки блоков. Разные идентификаторы шаблонов не объединяются. Порог внимания — ниже 60%. Исторические проверки без оценок блоков исключены.</p>{!blockRows.length?<EmptyState title="Нет детальных оценок" text="Оценки появятся после заполнения проверок по чек-листам."/>:<><div className={primitives.tableScroll}><table className={primitives.table}><thead><tr><th>Блок</th><th>Оценок</th><th>Средний %</th><th>Нулевых</th><th>Ниже 60%</th></tr></thead><tbody>{blockRows.map(b=><tr key={b.id}><td><button type="button" onClick={()=>setBlock(b.id)}>{blockNames[b.id]??b.id}</button></td><td>{b.count}</td><td><Badge color={scoreTone(b.average)}>{fmt(b.average)}</Badge></td><td>{b.zero}</td><td>{b.low}</td></tr>)}</tbody></table></div>{activeBlock&&<><h3>{blockNames[activeBlock]??activeBlock}</h3><div className={primitives.tableScroll}><table className={primitives.table}><thead><tr><th>Сотрудник / проект</th><th>Оценок</th><th>Средний %</th><th>Ниже 60%</th></tr></thead><tbody>{[...employees,...projects].map((e,i)=>({name:e.name,key:i,...blockStats(activeBlock,e.items)})).filter(e=>e.count>0).map(e=><tr key={e.key}><td>{e.name}</td><td>{e.count}</td><td>{fmt(e.average)}</td><td>{e.low}</td></tr>)}</tbody></table></div><TrendLine series={[{kind:activeBlock,label:blockNames[activeBlock]??activeBlock,points:months.map(month=>{const stat=blockStats(activeBlock,filtered.filter(r=>r.review_date.startsWith(month)));return {month,label:month,value:stat.average,reviews:stat.count};})}]} caption="Динамика блока"/></>}</>}</>}
     {tab==="compare"&&<><p>Выберите до пяти координаторов для сравнения.</p><div style={{display:"flex",flexWrap:"wrap",gap:12}}>{employees.map(e=><label key={e.name}><input type="checkbox" checked={selected.includes(e.name)} disabled={selected.length>=5&&!selected.includes(e.name)} onChange={()=>setSelected(old=>old.includes(e.name)?old.filter(n=>n!==e.name):[...old,e.name])}/>{e.name}</label>)}</div>{table(employees.filter(e=>selected.includes(e.name)))}<TrendLine series={employees.filter(e=>selected.includes(e.name)).map(e=>series(e.name,e.items))} caption="Сравнение динамики"/><div className={primitives.tableScroll}><table className={primitives.table}><thead><tr><th>Дата</th><th>Координатор</th><th>Проект</th><th>Балл</th><th>Проверяющий</th></tr></thead><tbody>{filtered.filter(r=>selected.includes(r.employee_name)).map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.employee_name}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td><td>{r.reviewer_name}</td></tr>)}</tbody></table></div></>}
     </>}
   </div>;
