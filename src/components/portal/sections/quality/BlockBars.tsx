@@ -76,7 +76,7 @@ export function BlockBars({
 
             {showBaseline && (
               <span className={bar.delta !== null && bar.delta < 0 ? styles.chartDeltaDown : styles.chartDelta}>
-                {bar.delta === null ? "" : `${bar.delta > 0 ? "+" : ""}${bar.delta}`}
+                {bar.delta === null ? "" : `${bar.delta > 0 ? "+" : ""}${bar.delta.toFixed(1)}`}
               </span>
             )}
           </div>
