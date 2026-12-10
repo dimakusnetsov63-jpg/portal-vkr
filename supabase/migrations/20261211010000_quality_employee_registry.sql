@@ -8,7 +8,7 @@ create table public.quality_employees (
  unique(id,department)
 );
 alter table public.quality_employees enable row level security;
-revoke all on public.quality_employees from public,anon,authenticated;
+revoke all on public.quality_employees from public,anon,authenticated,service_role;
 grant select,insert,update on public.quality_employees to service_role;
 create function public.quality_employee_name_key(v text) returns text language sql immutable strict set search_path='' as $f$
  select string_agg(word,' ' order by word collate "C") from regexp_split_to_table(trim(regexp_replace(replace(replace(lower(v),'ё','е'),'(', ' '),'[)[:space:]]+',' ','g')),' ') as word where word<>''
