@@ -128,7 +128,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
       )}
 
       <Panel>
-        <div className={primitives.pillTabs}>
+        <div className={`${primitives.pillTabs} ${styles.registryTabs}`}>
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -151,7 +151,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           календарями. Календари остались рядом: произвольный диапазон
           кнопками не выразить, и тогда ни одна из них не подсвечена.
         */}
-        <div className={primitives.seg} style={{ marginBottom: "var(--sp-3)", width: "fit-content" }}>
+        <div className={styles.periodRow}><div className={`${primitives.seg} ${styles.periodTabs}`}>
           {PERIOD_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -167,9 +167,10 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           ))}
         </div>
 
-        <div className={primitives.toolbar}>
+        </div>
+        <div className={`${primitives.toolbar} ${styles.registryToolbar}`}>
           {!onSummary && (
-          <div className={primitives.searchField} style={{ minWidth: 240 }}>
+          <div className={`${primitives.searchField} ${styles.registrySearch}`}>
             <Icon name="search" size={16} />
             <input
               type="text"
