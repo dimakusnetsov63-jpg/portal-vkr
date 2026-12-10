@@ -1785,4 +1785,61 @@ describe("RLS: контроль качества — доступ, проект�
 
     expect(response.ok).toBe(false);
   });
+
+  it("ОРП: сервер считает дробные баллы и исходные метрики, защищает версию и проект", async () => {
+    const sourceSpec = {
+      sourceUrl: "", sheet: "", sourceProject: projectA, hiddenTest: false, totalFormula: "",
+      headers: [], legend: [], blockMax: [100],
+      metrics: [{ label: "Исходный показатель", kind: "block", formula: "", rule: { divisor: 2, terms: [{fromRow:2,toRow:2,answer:"Частично",points:1}] } }],
+    };
+    const first = { id: null as string | null, title: "Критерий А", scale: "0-1-2", weight: 40, allow_na: false, is_critical: false,
+      source_rule: { row: 2, number: 1, criteria: "Критерий", pointsLabel: "Да", yesPoints: 40, partialPoints: 12.5, allowed: ["Да","Нет","Частично"] } };
+    const second = { id: null as string | null, title: "Критерий Б", scale: "0-2", weight: 60, allow_na: false, is_critical: false,
+      source_rule: { row: 3, number: 2, criteria: "Критерий", pointsLabel: "Да", yesPoints: 60, partialPoints: 0, allowed: ["Да","Нет"] } };
+    const templatePayload = { title: `${marker} ОРП`, project: projectA, department: "coordinator", kind: "call", source_spec: sourceSpec,
+      groups: [{id:null as string|null,title:"Блок",counts_in_total:true,items:[first,second]}] };
+    const created = await callSaveTree(coordinatorEditor.id, {p_checklist_id:null,p_payload:templatePayload});
+    expect(created.ok, await created.clone().text()).toBe(true);
+    const {id,version} = (await created.json()) as {id:string;version:number};
+    const tree = await readTree(id);
+    const a=tree.items.find(i=>i.title==="Критерий А")!;
+    const b=tree.items.find(i=>i.title==="Критерий Б")!;
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    const scores=[{item_id:a.id,value:1,is_na:false},{item_id:b.id,value:2,is_na:false}];
+    const payload={checklist_id:id,checklist_version:version,project:projectA,city:"Москва",review_number:`${marker}-1`,
+      employee_name:`${marker} ОРП`,reviewer_name:"Проверяющий",status:"completed",
+      manager_details:{evidence:"https://example.com/evidence",strengths:"",weaknesses:"",conclusion:""},scores};
+    const bad=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:{...payload,scores:[scores[0],{...scores[1],value:1}]}});
+    expect(bad.ok).toBe(false);
+    const missing=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:{...payload,checklist_version:undefined}});
+    expect(missing.ok).toBe(false);
+    const noEvidence=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:{...payload,manager_details:{evidence:""}}});
+    expect(noEvidence.ok).toBe(false);
+    const denied=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:{...payload,project:projectB}});
+    expect(denied.status).toBe(403);
+    const saved=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:payload});
+    expect(saved.ok,await saved.clone().text()).toBe(true);
+    const result=(await saved.json()) as {id:string;version:number;total_score:number;group_scores:Record<string,number>};
+    expect(result.total_score).toBe(72.5);
+    expect(result.group_scores[tree.groups[0].id]).toBe(72.5);
+    const stored=await readRowAsServiceRole<{department:string;review_number:string;crm_lead_id:number|null;manager_details:{metrics:{value:number}[]}}>("quality_reviews",result.id);
+    expect(stored?.department).toBe("coordinator");
+    expect(stored?.crm_lead_id).toBeNull();
+    expect(stored?.review_number).toBe(payload.review_number);
+    expect(stored?.manager_details.metrics[0].value).toBe(50);
+    const changed=await callSaveTree(coordinatorEditor.id,{p_checklist_id:id,p_expected_version:await currentVersion(id),
+      p_payload:{...templatePayload,groups:[{...templatePayload.groups[0],id:tree.groups[0].id,items:[
+        {...first,id:a.id,weight:50,source_rule:{...first.source_rule,yesPoints:50,partialPoints:15}},
+        {...second,id:b.id,weight:50,source_rule:{...second.source_rule,yesPoints:50}},
+      ]}]}});
+    expect(changed.ok,await changed.clone().text()).toBe(true);
+    const nextVersion=await currentVersion(id);
+    const stale=await callSave(coordinatorEditor.id,{p_review_id:result.id,p_expected_version:result.version,p_payload:{...payload,checklist_version:nextVersion}});
+    expect(stale.ok).toBe(false);
+    expect((await readRowAsServiceRole<{total_score:number}>("quality_reviews",result.id))?.total_score).toBe(72.5);
+    const next=await callSave(coordinatorEditor.id,{p_review_id:null,p_payload:{...payload,review_number:`${marker}-2`,checklist_version:nextVersion}});
+    expect(next.ok,await next.clone().text()).toBe(true);
+    expect(((await next.json()) as {total_score:number}).total_score).toBe(65);
+  });
 });

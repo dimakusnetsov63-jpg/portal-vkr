@@ -87,7 +87,7 @@ export function ReviewDrawer({
   }
 
   const review = data?.review;
-  const isManager=review?.department==="manager"&&!!review.manager_details;
+  const isManager=review?.department!=="recruiter"&&!!review?.manager_details;
   const details=managerDetails(review?.manager_details??null);
 
   // Проверка рисуется из собственных ответов: каждый несёт снимок

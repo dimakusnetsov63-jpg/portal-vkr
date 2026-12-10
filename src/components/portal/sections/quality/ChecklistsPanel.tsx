@@ -12,7 +12,6 @@ import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { activeListOptions } from "@/lib/portal/candidateOptions";
 import { sourceSpec } from "./managerSourceModel";
-import { ManagerTemplatePreview } from "./ManagerTemplatePreview";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { checklistCoverage } from "./checklistCoverage";
 import { kindLabels } from "./qualityOptions";
@@ -27,7 +26,7 @@ import { kindLabels } from "./qualityOptions";
  *
  * Список грузится здесь, а не в PortalContext: он нужен одной вкладке.
  */
-export function ChecklistsPanel({department}:{department:QualityDepartment}) {
+export function ChecklistsPanel({ department, onChanged }: { department: QualityDepartment; onChanged: () => void }) {
   const { canEdit, listOptions, pushToast } = usePortal();
   const editable = canEdit("quality");
 
@@ -72,11 +71,16 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
 
   async function toggleArchived(row: QualityChecklistRow) {
     const archived = row.archived_at === null;
+    if (!archived && department !== "recruiter" && (!row.project || !projectOptions.includes(row.project))) {
+      pushToast("Сначала добавьте проект в активный справочник или выберите действующий проект в шаблоне", "error");
+      return;
+    }
     setBusyId(row.id);
     try {
       await setChecklistArchived(row.id, archived);
       pushToast(archived ? "Шаблон убран в архив" : "Шаблон возвращён в работу");
       load();
+      onChanged();
     } catch (error) {
       pushToast(error instanceof Error ? error.message : "Не удалось изменить состояние шаблона", "error");
     } finally {
@@ -85,7 +89,6 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
   }
 
   if (editing) {
-    if(department==="manager"&&editing.id&&rows.find(r=>r.id===editing.id)?.source_spec)return <ManagerTemplatePreview id={editing.id} onClose={()=>setEditing(null)}/>;
     return (
       <ChecklistEditor
         department={department}
@@ -95,6 +98,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
         onSaved={() => {
           setEditing(null);
           load();
+          onChanged();
         }}
       />
     );
@@ -104,10 +108,10 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
     <>
       <div className={primitives.toolbar}>
         <p className={primitives.muted} style={{ margin: 0 }}>
-          {department==="manager"?"Тайные проверки: отдельный шаблон каждого проекта и направления из исходника. Проекты без шаблона не используют чужой.":"Шаблон подбирается по виду проверки и проекту: сначала шаблон проекта, при его отсутствии — общий."}
+          {department!=="recruiter"?"Тайные проверки: отдельный шаблон каждого проекта и направления. Проекты без шаблона не используют чужой.":"Шаблон подбирается по виду проверки и проекту: сначала шаблон проекта, при его отсутствии — общий."}
         </p>
         <div className={primitives.spacer} />
-        {editable && department!=="manager" && (
+        {editable && (
           <Button variant="primary" size="sm" onClick={() => setEditing({ id: null })}>
             <Icon name="plus" size={14} />
             Новый шаблон
@@ -122,7 +126,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
         переназначили на один проект, и остальные двадцать молча остались
         без шаблона; заметить это было негде.
       */}
-      {!loading && !failed && department!=="manager" && (
+      {!loading && !failed && department==="recruiter" && (
         <div className={styles.coverage}>
           {coverage.map((kind) => (
             <p key={kind.kind}>
@@ -148,7 +152,7 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
 
       {!loading && !failed && rows.length > 0 && (
         <div className={styles.checklistCards}>
-          {rows.filter(row=>!sourceSpec(row.source_spec)?.historical).map((row) => (
+          {rows.filter(row => !sourceSpec(row.source_spec)?.historical && (department === "recruiter" || !!sourceSpec(row.source_spec))).map((row) => (
             <article key={row.id} className={styles.checklistCard} data-archived={row.archived_at ? "true" : undefined}>
               <div className={styles.checklistCardMain}>
                 <h4>{row.title}</h4>
@@ -166,14 +170,14 @@ export function ChecklistsPanel({department}:{department:QualityDepartment}) {
 
               <div className={styles.checklistCardActions}>
                 <Button size="sm" onClick={() => setEditing({ id: row.id })}>
-                  {row.source_spec?"Посмотреть критерии":editable?"Открыть":"Посмотреть"}
+                  {editable ? "Открыть" : "Посмотреть"}
                 </Button>
-                {editable && (department!=="manager" || !!row.source_spec) && (
+                {editable && (
                   <>
                     {/* Копия — главная причина, по которой редактор вообще
                         имеет смысл: в «Прослушке КЦ» тридцать пять пунктов,
                         и проектный вариант никто не станет набирать заново. */}
-                    {department!=="manager"&&<Button size="sm" onClick={() => setEditing({ id: null, copyOf: row.id })}>Копировать</Button>}
+                    <Button size="sm" onClick={() => setEditing({ id: null, copyOf: row.id })}>Копировать</Button>
                     <Button size="sm" danger disabled={busyId === row.id} onClick={() => void toggleArchived(row)}>
                       {row.archived_at ? "Вернуть" : "В архив"}
                     </Button>

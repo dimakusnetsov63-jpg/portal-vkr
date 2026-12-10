@@ -5,6 +5,7 @@ import {
   copyDraft,
   draftToPayload,
   emptyChecklist,
+  emptySourceChecklist,
   moveGroup,
   moveItem,
   removeGroup,
@@ -256,5 +257,25 @@ describe("draftToPayload", () => {
 
     expect(payload.groups[0].id).toBeNull();
     expect(payload.groups[0].items[0].id).toBeNull();
+  });
+});
+
+
+describe("редактор тайных проверок", () => {
+  const valid = () => updateGroup(updateItem({...emptySourceChecklist(),title:"ТП",project:"Проект"},0,0,{title:"Критерий"}),0,{title:"Блок"});
+  it("требует максимум 100 и конкретный проект", () => {
+    expect(validateChecklistDraft(valid())).toEqual([]);
+    expect(validateChecklistDraft(updateItem(valid(),0,0,{weight:99}))).not.toEqual([]);
+    expect(validateChecklistDraft({...valid(),project:""})).not.toEqual([]);
+  });
+  it("сохраняет разрешённое частичное выполнение с нулевым весом", () => {
+    const rule = {row:20,number:4,criteria:"Описание",pointsLabel:"Да",yesPoints:100,partialPoints:0,allowed:["Да","Нет","Частично"]};
+    const payload=draftToPayload(updateItem(valid(),0,0,{sourceRule:rule})) as {groups:{items:{source_rule:typeof rule;allow_na:boolean}[]}[]};
+    expect(payload.groups[0].items[0].source_rule).toMatchObject({row:20,criteria:"Описание",partialPoints:0});
+    expect(payload.groups[0].items[0].allow_na).toBe(false);
+  });
+  it("новые пункты получают уникальные ключи", () => {
+    const payload=draftToPayload(addItem(valid(),0)) as {groups:{items:{source_rule:{row:number}}[]}[]};
+    expect(new Set(payload.groups[0].items.map(i=>i.source_rule.row)).size).toBe(2);
   });
 });

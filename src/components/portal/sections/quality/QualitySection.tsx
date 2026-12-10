@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -76,11 +76,12 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
     [listOptions],
   );
 
-  useEffect(() => {
-    listChecklists(department)
+  const reloadChecklists = useCallback(() => {
+    void listChecklists(department)
       .then(setChecklists)
       .catch(() => pushToast("Не удалось загрузить шаблоны проверок", "error"));
-  }, [pushToast,department]);
+  }, [pushToast, department]);
+  useEffect(() => { reloadChecklists(); }, [reloadChecklists]);
 
   const editable = canEdit("quality");
 
@@ -140,7 +141,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           ))}
         </div>
 
-        {onChecklists && <ChecklistsPanel department={department} />}
+        {onChecklists && <ChecklistsPanel department={department} onChanged={reloadChecklists} />}
 
         {!onChecklists && (
         <>
@@ -172,7 +173,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
             <Icon name="search" size={16} />
             <input
               type="text"
-              placeholder={department==="manager"?"№ проверки или менеджер":"Номер лида или сотрудник"}
+              placeholder={department!=="recruiter"?"№ проверки или сотрудник":"Номер лида или сотрудник"}
               value={filters.search}
               onChange={(event) => setFilter("search", event.target.value)}
             />
@@ -254,7 +255,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
         )}
       </Panel>
 
-      {formOpen && (department==="manager" ? <ManagerReviewForm checklists={checklists} existing={editing} onClose={()=>{setFormOpen(false);setEditing(null);}} onSaved={registry.reload}/> : (
+      {formOpen && (department!=="recruiter" ? <ManagerReviewForm department={department} checklists={checklists} existing={editing} onClose={()=>{setFormOpen(false);setEditing(null);}} onSaved={registry.reload}/> : (
         <ReviewFormModal
           department={department}
           checklists={checklists}

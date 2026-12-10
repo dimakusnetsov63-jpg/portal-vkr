@@ -23,6 +23,8 @@ import {
   draftFromTree,
   draftToPayload,
   emptyChecklist,
+  emptySourceChecklist,
+  editableSourceRule,
   moveGroup,
   moveItem,
   removeGroup,
@@ -74,13 +76,14 @@ export function ChecklistEditor({
 }) {
   const { listOptions, canEdit, pushToast } = usePortal();
   const editable = canEdit("quality");
+  const source = department !== "recruiter";
 
   const projectOptions = useMemo(
     () => activeListOptions(listOptions, "project").map((option) => option.value),
     [listOptions],
   );
 
-  const [draft, setDraft] = useState<ChecklistDraft>(() => emptyChecklist());
+  const [draft, setDraft] = useState<ChecklistDraft>(() => source ? emptySourceChecklist() : emptyChecklist());
   const [version, setVersion] = useState<number | null>(null);
   // Проект, с которым шаблон был открыт. Нужен, чтобы отличить смену проекта
   // от простого редактирования: смена переносит шаблон, а не копирует его.
@@ -103,6 +106,7 @@ export function ChecklistEditor({
       .then((tree) => {
         if (cancelled) return;
         const loaded = draftFromTree(tree);
+        if (source && (!loaded.sourceSpec || loaded.sourceSpec.historical)) { setFailed(true); return; }
         // Копия: то же дерево, но без идентификаторов — сохранится как новый
         // шаблон. Название подсказывает, что это копия, чтобы два одинаковых
         // «Прослушка КЦ» не оказались в списке рядом.
@@ -123,7 +127,7 @@ export function ChecklistEditor({
     return () => {
       cancelled = true;
     };
-  }, [sourceId, copyOf]);
+  }, [sourceId, copyOf, source]);
 
   const errors = useMemo(() => validateChecklistDraft(draft), [draft]);
 
@@ -138,7 +142,8 @@ export function ChecklistEditor({
   const stats = useMemo(() => {
     const items = draft.groups.reduce((sum, group) => sum + group.items.length, 0);
     const counted = draft.groups.filter((group) => group.countsInTotal).length;
-    return { items, counted, groups: draft.groups.length };
+    const maximum = draft.groups.reduce((sum, group) => sum + group.items.reduce((n, item) => n + item.weight, 0), 0);
+    return { items, counted, groups: draft.groups.length, maximum };
   }, [draft]);
 
   async function save() {
@@ -174,7 +179,7 @@ export function ChecklistEditor({
         </Button>
         <div className={primitives.spacer} />
         <span className={primitives.muted}>
-          {stats.groups} блоков · {stats.items} пунктов · в итог идут {stats.counted}
+          {stats.groups} блоков · {stats.items} пунктов · {source ? `максимум ${stats.maximum} / 100 баллов` : `в итог идут ${stats.counted}`}
         </span>
         {editable && (
           <Button variant="primary" size="sm" disabled={saving} onClick={() => void save()}>
@@ -208,7 +213,7 @@ export function ChecklistEditor({
           <span>Вид проверки</span>
           <select
             value={draft.kind}
-            disabled={!editable}
+            disabled={!editable || source}
             onChange={(event) => setDraft({ ...draft, kind: event.target.value as ChecklistDraft["kind"] })}
           >
             {QUALITY_KINDS.map((kind) => (
@@ -225,7 +230,7 @@ export function ChecklistEditor({
             disabled={!editable}
             onChange={(event) => setDraft({ ...draft, project: event.target.value })}
           >
-            <option value="">Все проекты (общий шаблон)</option>
+            <option value="">{source ? "Выберите проект" : "Все проекты (общий шаблон)"}</option>
             {optionsWithCurrent(projectOptions, draft.project).map((project) => (
               <option key={project} value={project}>
                 {project}
@@ -248,12 +253,27 @@ export function ChecklistEditor({
             </span>
           ) : (
             <span className={styles.fieldNote}>
-              Проектный шаблон вытесняет общий для своего проекта. Общий остаётся для всех остальных.
+              {source ? "Отдельный шаблон конкретного проекта; название отличает направления." : "Проектный шаблон вытесняет общий для своего проекта. Общий остаётся для всех остальных."}
             </span>
           )}
         </label>
       </div>
 
+      {source && draft.sourceSpec && <>
+        <p className={styles.fieldNote}>Все блоки входят в итог, максимум — 100 баллов. «н/д» и автоматическое обнуление в этой методике не применяются.</p>
+        <label className={primitives.field}>
+          <span>Легенда и инструкция проверяющего</span>
+          <textarea rows={5} value={draft.sourceSpec.legend.join("\n\n")} disabled={!editable}
+            onChange={event => setDraft(old => old.sourceSpec ? { ...old, sourceSpec: { ...old.sourceSpec, legend: event.target.value.split("\n\n") } } : old)} />
+        </label>
+        {draft.sourceSpec.sourceUrl && <a href={draft.sourceSpec.sourceUrl} target="_blank" rel="noreferrer">Исходная таблица ↗</a>}
+        {draft.sourceSpec.totalFormula && <details className={styles.managerCriteria}>
+          <summary>Формулы и показатели оригинала (справочно)</summary>
+          <p className={styles.managerText}>{draft.sourceSpec.totalFormula}</p>
+          {draft.sourceSpec.headers.filter(Boolean).map((header, i) => <p key={i}>{header}</p>)}
+          {draft.sourceSpec.metrics.map((metric, i) => <p className={styles.managerText} key={i}>{metric.label}{"\n"}{metric.formula}</p>)}
+        </details>}
+      </>}
       <Accordion>
         {draft.groups.map((group, groupIndex) => (
           <AccordionItem
@@ -312,8 +332,8 @@ export function ChecklistEditor({
               <label className={primitives.checkLabel}>
                 <input
                   type="checkbox"
-                  checked={group.countsInTotal}
-                  disabled={!editable}
+                  checked={source || group.countsInTotal}
+                  disabled={!editable || source}
                   onChange={(event) =>
                     setDraft(updateGroup(draft, groupIndex, { countsInTotal: event.target.checked }))
                   }
@@ -325,7 +345,15 @@ export function ChecklistEditor({
             <div className={styles.itemRows}>
               {group.items.map((item, itemIndex) => (
                 <div key={item.id ?? `new-${itemIndex}`} className={styles.itemRow}>
-                  <input
+                  {source ? <textarea
+                    className={styles.itemTitleInput}
+                    value={item.title}
+                    maxLength={12000}
+                    rows={3}
+                    disabled={!editable}
+                    placeholder="Формулировка критерия"
+                    onChange={event => setDraft(updateItem(draft, groupIndex, itemIndex, { title: event.target.value }))}
+                  /> : <input
                     className={styles.itemTitleInput}
                     value={item.title}
                     maxLength={500}
@@ -334,17 +362,21 @@ export function ChecklistEditor({
                     onChange={(event) =>
                       setDraft(updateItem(draft, groupIndex, itemIndex, { title: event.target.value }))
                     }
-                  />
+                  />}
 
                   <select
                     className={primitives.select}
                     value={item.scale}
                     disabled={!editable}
                     onChange={(event) =>
-                      setDraft(updateItem(draft, groupIndex, itemIndex, { scale: event.target.value as QualityItemScale }))
+                      setDraft(updateItem(draft, groupIndex, itemIndex, {
+                        scale: event.target.value as QualityItemScale,
+                        ...(source && item.scale !== "0-1-2" && event.target.value === "0-1-2"
+                          ? { sourceRule: { ...editableSourceRule(item), partialPoints: item.weight / 2 } } : {}),
+                      }))
                     }
                   >
-                    {SCALES.map((scale) => (
+                    {SCALES.filter(scale => !source || scale !== "yes_no").map((scale) => (
                       <option key={scale} value={scale}>
                         {SCALE_LABELS[scale]}
                       </option>
@@ -352,16 +384,17 @@ export function ChecklistEditor({
                   </select>
 
                   <label className={styles.weightField}>
-                    <span>вес</span>
+                    <span>{source ? "баллы за «Да»" : "вес"}</span>
                     <input
                       type="number"
                       min={1}
-                      max={10}
+                      max={source ? 100 : 10}
                       value={item.weight}
                       disabled={!editable || item.scale === "yes_no"}
                       onChange={(event) =>
                         setDraft(
-                          updateItem(draft, groupIndex, itemIndex, { weight: Number(event.target.value) || 1 }),
+                          updateItem(draft, groupIndex, itemIndex, { weight: Number(event.target.value) || 1,
+                            ...(source ? { sourceRule: { ...editableSourceRule(item), partialPoints: Math.min(editableSourceRule(item).partialPoints, Number(event.target.value) || 1) } } : {}) }),
                         )
                       }
                     />
@@ -370,7 +403,7 @@ export function ChecklistEditor({
                   {/* Переключатель баллов не даёт вовсе, поэтому ни «н/д», ни
                       «критический» к нему неприменимы — он включает и
                       выключает свой блок. */}
-                  <label className={primitives.checkLabel}>
+                  {!source && <><label className={primitives.checkLabel}>
                     <input
                       type="checkbox"
                       checked={item.scale === "yes_no" ? false : item.allowNa}
@@ -392,7 +425,13 @@ export function ChecklistEditor({
                       }
                     />
                     критический
-                  </label>
+                  </label></>}
+                  {source && item.scale === "0-1-2" && <label className={styles.weightField}>
+                    <span>баллы за «Частично»</span>
+                    <input type="number" min={0} max={item.weight} step="any" value={editableSourceRule(item).partialPoints}
+                      disabled={!editable} onChange={event => setDraft(updateItem(draft, groupIndex, itemIndex,
+                        { sourceRule: { ...editableSourceRule(item), partialPoints: Number(event.target.value) } }))} />
+                  </label>}
 
                   {editable && (
                     <div className={styles.itemRowActions}>
@@ -431,10 +470,16 @@ export function ChecklistEditor({
                   <div className={styles.itemPreview}>
                     {scaleValues(item.scale).map((value) => (
                       <span key={value} className={styles.previewChip}>
-                        {scaleValueLabel(item.scale, value)}
+                        {scaleValueLabel(item.scale, value)}{source ? ` · ${value === 2 ? item.weight : value === 1 ? editableSourceRule(item).partialPoints : 0}` : ""}
                       </span>
                     ))}
                   </div>
+                  {source && <label className={`${primitives.field} ${styles.itemTitleInput}`}>
+                    <span>Расшифровка критериев оценки</span>
+                    <textarea rows={3} value={editableSourceRule(item).criteria} disabled={!editable}
+                      onChange={event => setDraft(updateItem(draft, groupIndex, itemIndex,
+                        { sourceRule: { ...editableSourceRule(item), criteria: event.target.value } }))} />
+                  </label>}
                 </div>
               ))}
             </div>
