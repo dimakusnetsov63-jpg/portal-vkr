@@ -57,7 +57,7 @@ import { kindLabels } from "./qualityOptions";
  * экране тихо врала.
  */
 export function SummaryPanel({ filters, revision }: { filters: QualityFilterState; revision: number }) {
-  return filters.department === "coordinator" ? <CoordinatorSummary filters={filters} revision={revision} /> : <LegacySummary filters={filters} revision={revision} />;
+  return filters.department !== "recruiter" ? <CoordinatorSummary key={filters.department} filters={filters} revision={revision} /> : <LegacySummary filters={filters} revision={revision} />;
 }
 
 function LegacySummary({ filters, revision }: { filters: QualityFilterState; revision: number }) {
@@ -316,14 +316,17 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const [city,setCity]=useState("");
   const [reviewer,setReviewer]=useState("");
   const [sort,setSort]=useState("average");
-  const {dateFrom,dateTo,project,kind}=filters;
+  const {dateFrom,dateTo,project,kind,department}=filters;
+  const manager=department==="manager";
+  const [refresh,setRefresh]=useState(0);
   const load=useCallback(()=>{
     let cancelled=false;
     setLoading(true);setFailed(false);
     async function run(){
       const all:QualityReviewRow[]=[];
       for(let offset=0;;){
-        const page=await listReviews({department:"coordinator",status:"completed",dateFrom,dateTo,project:project||undefined,kind:kind||undefined},200,offset);
+        const page=await listReviews({department,status:"completed",dateFrom,dateTo,project:project||undefined,kind:kind||undefined},200,offset);
+        if(cancelled)return;
         all.push(...page.rows);offset+=page.rows.length;
         if(!page.rows.length||offset>=page.total)break;
       }
@@ -331,6 +334,7 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
       const ids=[...new Set(all.filter(r=>Object.values(r.group_scores??{}).some(v=>v!==null)).map(r=>r.checklist_id))];
       const names:Record<string,string>={};
       for(const id of ids){
+        if(cancelled)return;
         const tree=await getChecklistTree(id);
         for(const entry of tree.groups)names[entry.group.id]=entry.group.title;
       }
@@ -338,14 +342,15 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
     }
     void run().catch(()=>{if(!cancelled)setFailed(true);}).finally(()=>{if(!cancelled)setLoading(false);});
     return ()=>{cancelled=true;};
-  },[dateFrom,dateTo,project,kind,revision]);
+  },[dateFrom,dateTo,project,kind,department,revision,refresh]);
   useEffect(()=>{
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load filtered reviews
     return load();
   },[load]);
-  const filtered=rows.filter(r=>(!city||r.city===city)&&(!reviewer||r.reviewer_name===reviewer)&&r.employee_name.toLowerCase().includes(search.toLowerCase()));
+  const filtered=rows.filter(r=>(!city||r.city===city)&&(!reviewer||r.reviewer_name===reviewer)&&r.employee_name.toLowerCase().includes(search.trim().toLowerCase()));
   const total=coordinatorStats(filtered);
   const fmt=(n:number|null)=>n===null?"—":n.toFixed(1);
+  const pct=(n:number|null)=>n===null?"—":fmt(n)+"%";
   const group=(key:(r:QualityReviewRow)=>string)=>{
     const map=new Map<string,QualityReviewRow[]>();
     for(const r of filtered){const k=key(r);map.set(k,[...(map.get(k)??[]),r]);}
@@ -398,12 +403,12 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
     const cell=(value:unknown)=>{let v=String(value??"");if(/^[\\s]*[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};
     const data=[["Дата","Сотрудник","Проект","Город","Проверяющий","Балл"],...filtered.map(r=>[r.review_date,r.employee_name,r.project,r.city,r.reviewer_name,r.total_score])];
     const url=URL.createObjectURL(new Blob(["\\uFEFF"+data.map(row=>row.map(cell).join(";")).join("\\r\\n")],{type:"text/csv;charset=utf-8"}));
-    const a=document.createElement("a");a.href=url;a.download="coordinator-quality.csv";a.click();URL.revokeObjectURL(url);
+    const a=document.createElement("a");a.href=url;a.download=`${department}-quality.csv`;a.click();URL.revokeObjectURL(url);
   }
   if(loading)return <SkeletonRows rows={8}/>;
-  if(failed)return <ErrorState onRetry={load}/>;
+  if(failed)return <ErrorState onRetry={()=>setRefresh(v=>v+1)}/>;
   return <div className={styles.coordinatorDashboard}>
-    <div className={styles.coordinatorHeader}><h2>Аналитика отдела реализации</h2><button type="button" className={styles.chartBack} onClick={exportCsv}>Скачать CSV</button></div>
+    <div className={styles.coordinatorHeader}><h2>{manager?"Аналитика менеджеров":"Аналитика отдела реализации"}</h2><button type="button" className={styles.chartBack} onClick={exportCsv}>Скачать CSV</button></div>
     <p className={styles.fieldNote}>Завершённые проверки. Нулевые оценки учитываются, отсутствующие исключаются из среднего. Исторические даты могут быть приблизительными. Разные шаблоны ограничивают сопоставимость проектов.</p>
     <div className={styles.coordinatorFilters}>
       <label>Сотрудник <input placeholder="Поиск по ФИО" value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -413,13 +418,13 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
     </div>
     <div className={styles.coordinatorTabs}>{([["overview","Обзор"],["employees","Сотрудники"],["projects","Проекты"],["compare","Сравнение"],["criteria","Критерии"]] as const).map(([id,label])=><button type="button" className={styles.chartBack} aria-pressed={tab===id} key={id} onClick={()=>setTab(id)}>{label}</button>)}</div>
     {!filtered.length?<EmptyState title="Нет проверок" text="Измените фильтры."/>:<>
-    <div className={styles.coordinatorKpis}>{[["Проверок",total.count],["Среднее качество",fmt(total.average)+"%"],["Медиана",fmt(total.median)+"%"],["Координаторов",total.people],["Проектов",projects.length],["Нулевых",total.zero],["Ниже 60%",total.low],["Без оценки",total.count-total.scored]].map(([label,value])=><div key={label} className={styles.coordinatorKpi}><div className={styles.fieldNote}>{label}</div><strong>{value}</strong></div>)}</div>
-    {tab==="overview"&&<><TrendLine series={[series("Отдел",filtered)]} caption="Динамика отдела по месяцам"/><BlockBars bars={bars(projects)} caption="Сравнение проектов" order="keep" showBaseline/><BlockBars bars={bars(employees.filter(r=>r.scored>=3))} caption="Координаторы с тремя и более оценками" order="keep" showBaseline/><p className={styles.fieldNote}>Проверок с оценками по блокам: {filtered.filter(r=>Object.values(r.group_scores??{}).some(v=>v!==null)).length} из {total.count}. Исторические записи без детализации не используются для оценки блоков.</p><h3>Зоны внимания</h3>{table(employees.filter(r=>r.low>0).sort((a,b)=>(a.average??101)-(b.average??101)))}</>}
-    {tab==="employees"&&<><h3>Карточки координаторов</h3><div className={styles.coordinatorPicker}>{employees.map(e=><button type="button" className={styles.coordinatorAction} aria-pressed={openPerson===e.name} key={e.name} onClick={()=>setOpenPerson(openPerson===e.name?"":e.name)}>{e.name} · {fmt(e.average)}% · {e.count} пров.</button>)}</div>{employees.filter(e=>e.name===openPerson).map(e=><section key={e.name} className={styles.chart}><h3>{e.name}</h3><p className={styles.fieldNote}>Проверок: {e.count} · Среднее: {fmt(e.average)}% · Нулевых: {e.zero}</p><TrendLine series={[series(e.name,e.items)]} caption="Индивидуальная динамика"/><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Дата</th><th>Проект</th><th>Оценка</th></tr></thead><tbody>{e.items.map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td></tr>)}</tbody></table></div></section>)}{table(employees)}<h3>Помесячная матрица сотрудников</h3><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Координатор</th>{months.map(m=><th key={m}>{monthLabel(m)}</th>)}</tr></thead><tbody>{employees.map(e=><tr key={e.name}><td>{e.name}</td>{months.map(m=>{const v=coordinatorStats(e.items.filter(r=>r.review_date.startsWith(m))).average;return <td key={m}><Badge color={scoreTone(v)}>{fmt(v)}</Badge></td>;})}</tr>)}</tbody></table></div></>}
+    <div className={styles.coordinatorKpis}>{[["Проверок",total.count],["Среднее качество",pct(total.average)],["Медиана",pct(total.median)],[manager?"Менеджеров":"Координаторов",total.people],["Проектов",projects.length],["Нулевых",total.zero],["Ниже 60%",total.low],["Без оценки",total.count-total.scored]].map(([label,value])=><div key={label} className={styles.coordinatorKpi}><div className={styles.fieldNote}>{label}</div><strong>{value}</strong></div>)}</div>
+    {tab==="overview"&&<><TrendLine series={[series("Отдел",filtered)]} caption="Динамика отдела по месяцам"/><BlockBars bars={bars(projects)} caption="Сравнение проектов" order="keep" showBaseline/><BlockBars bars={bars(employees.filter(r=>r.scored>=3))} caption={manager?"Менеджеры с тремя и более оценками":"Координаторы с тремя и более оценками"} order="keep" showBaseline/><p className={styles.fieldNote}>Проверок с оценками по блокам: {filtered.filter(r=>Object.values(r.group_scores??{}).some(v=>v!==null)).length} из {total.count}. Исторические записи без детализации не используются для оценки блоков.</p><h3>Зоны внимания</h3>{table(employees.filter(r=>r.low>0).sort((a,b)=>(a.average??101)-(b.average??101)))}</>}
+    {tab==="employees"&&<><h3>{manager?"Карточки менеджеров":"Карточки координаторов"}</h3><div className={styles.coordinatorPicker}>{employees.map(e=><button type="button" className={styles.coordinatorAction} aria-pressed={openPerson===e.name} key={e.name} onClick={()=>setOpenPerson(openPerson===e.name?"":e.name)}>{e.name} · {pct(e.average)} · {e.count} пров.</button>)}</div>{employees.filter(e=>e.name===openPerson).map(e=><section key={e.name} className={styles.chart}><h3>{e.name}</h3><p className={styles.fieldNote}>Проверок: {e.count} · Среднее: {pct(e.average)} · Нулевых: {e.zero}</p><TrendLine series={[series(e.name,e.items)]} caption="Индивидуальная динамика"/><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Дата</th><th>Проект</th><th>Оценка</th></tr></thead><tbody>{e.items.map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td></tr>)}</tbody></table></div></section>)}{table(employees)}<h3>Помесячная матрица сотрудников</h3><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Сотрудник</th>{months.map(m=><th key={m}>{monthLabel(m)}</th>)}</tr></thead><tbody>{employees.map(e=><tr key={e.name}><td>{e.name}</td>{months.map(m=>{const v=coordinatorStats(e.items.filter(r=>r.review_date.startsWith(m))).average;return <td key={m}><Badge color={scoreTone(v)}>{fmt(v)}</Badge></td>;})}</tr>)}</tbody></table></div></>}
     {tab==="projects"&&<>{table(projects)}<TrendLine series={projects.map(p=>series(p.name,p.items))} caption="Динамика проектов"/><h3>Проверяющие</h3>{table(group(r=>r.reviewer_name))}</>}
     {tab==="criteria"&&<><h3>Качество по блокам чек-листов</h3><p className={styles.fieldNote}>Только фактические оценки блоков. Разные идентификаторы шаблонов не объединяются. Порог внимания — ниже 60%. Исторические проверки без оценок блоков исключены.</p>{!blockRows.length?<EmptyState title="Нет детальных оценок" text="Оценки появятся после заполнения проверок по чек-листам."/>:<><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Блок</th><th>Оценок</th><th>Средний %</th><th>Нулевых</th><th>Ниже 60%</th></tr></thead><tbody>{blockRows.map(b=><tr key={b.id}><td><button className={styles.coordinatorAction} type="button" onClick={()=>setBlock(b.id)}>{blockNames[b.id]??b.id}</button></td><td>{b.count}</td><td><Badge color={scoreTone(b.average)}>{fmt(b.average)}</Badge></td><td>{b.zero}</td><td>{b.low}</td></tr>)}</tbody></table></div>{activeBlock&&<><h3>{blockNames[activeBlock]??activeBlock}</h3><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Сотрудник / проект</th><th>Оценок</th><th>Средний %</th><th>Ниже 60%</th></tr></thead><tbody>{[...employees,...projects].map((e,i)=>({name:e.name,key:i,...blockStats(activeBlock,e.items)})).filter(e=>e.count>0).map(e=><tr key={e.key}><td>{e.name}</td><td>{e.count}</td><td>{fmt(e.average)}</td><td>{e.low}</td></tr>)}</tbody></table></div><TrendLine series={[{kind:activeBlock,label:blockNames[activeBlock]??activeBlock,points:months.map(month=>{const stat=blockStats(activeBlock,filtered.filter(r=>r.review_date.startsWith(month)));return {month,label:monthLabel(month),value:stat.average,reviews:stat.count};})}]} caption="Динамика блока"/></>}</>}</>}
-    {tab==="criteria"&&<><h3>Отдельные вопросы чек-листов</h3><p className={styles.fieldNote}>Распределение фактических ответов 0/1/2. Переключатели Да/Нет могут использовать ту же шкалу, поэтому нули здесь не считаются ошибками. Неприменимые и пустые ответы исключены.</p><button className={styles.coordinatorAction} type="button" disabled={detailBusy} onClick={()=>load()}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>{detailError&&<p role="alert">Не удалось загрузить ответы. Повторите попытку.</p>}{detailKey===detailScope&&<div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Блок</th><th>Вопрос</th><th>Ответов</th><th>0</th><th>1</th><th>2</th></tr></thead><tbody>{[...questions].map(([key,q])=><tr key={key}><td>{q.group}</td><td>{q.title}</td><td>{q.count}</td><td>{q.zero}</td><td>{q.one}</td><td>{q.two}</td></tr>)}</tbody></table>{!questions.size&&<p>Нет фактических ответов по вопросам.</p>}</div>}</>}
-    {tab==="compare"&&<><p>Выберите до пяти координаторов для сравнения.</p><input className={styles.coordinatorSearch} placeholder="Найти координатора для сравнения" value={compareSearch} onChange={e=>setCompareSearch(e.target.value)}/><div className={styles.coordinatorPicker}>{employees.filter(e=>selected.includes(e.name)||e.name.toLowerCase().includes(compareSearch.toLowerCase())).map(e=><label key={e.name}><input type="checkbox" checked={selected.includes(e.name)} disabled={selected.length>=5&&!selected.includes(e.name)} onChange={()=>setSelected(old=>old.includes(e.name)?old.filter(n=>n!==e.name):[...old,e.name])}/>{e.name}</label>)}</div>{table(employees.filter(e=>selected.includes(e.name)))}<TrendLine series={employees.filter(e=>selected.includes(e.name)).map(e=>series(e.name,e.items))} caption="Сравнение динамики"/><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Дата</th><th>Координатор</th><th>Проект</th><th>Балл</th><th>Проверяющий</th></tr></thead><tbody>{filtered.filter(r=>selected.includes(r.employee_name)).map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.employee_name}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td><td>{r.reviewer_name}</td></tr>)}</tbody></table></div></>}
+    {tab==="criteria"&&<><h3>Отдельные вопросы чек-листов</h3><p className={styles.fieldNote}>Распределение фактических ответов 0/1/2. Переключатели Да/Нет могут использовать ту же шкалу, поэтому нули здесь не считаются ошибками. Неприменимые и пустые ответы исключены.</p><button className={styles.coordinatorAction} type="button" disabled={detailBusy} onClick={()=>setRefresh(v=>v+1)}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>{detailError&&<p role="alert">Не удалось загрузить ответы. Повторите попытку.</p>}{detailKey===detailScope&&<div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Блок</th><th>Вопрос</th><th>Ответов</th><th>0</th><th>1</th><th>2</th></tr></thead><tbody>{[...questions].map(([key,q])=><tr key={key}><td>{q.group}</td><td>{q.title}</td><td>{q.count}</td><td>{q.zero}</td><td>{q.one}</td><td>{q.two}</td></tr>)}</tbody></table>{!questions.size&&<p>Нет фактических ответов по вопросам.</p>}</div>}</>}
+    {tab==="compare"&&<><p>Выберите до пяти сотрудников для сравнения.</p><input className={styles.coordinatorSearch} placeholder="Найти сотрудника для сравнения" value={compareSearch} onChange={e=>setCompareSearch(e.target.value)}/><div className={styles.coordinatorPicker}>{employees.filter(e=>selected.includes(e.name)||e.name.toLowerCase().includes(compareSearch.toLowerCase())).map(e=><label key={e.name}><input type="checkbox" checked={selected.includes(e.name)} disabled={selected.length>=5&&!selected.includes(e.name)} onChange={()=>setSelected(old=>old.includes(e.name)?old.filter(n=>n!==e.name):[...old,e.name])}/>{e.name}</label>)}</div>{table(employees.filter(e=>selected.includes(e.name)))}<TrendLine series={employees.filter(e=>selected.includes(e.name)).map(e=>series(e.name,e.items))} caption="Сравнение динамики"/><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Дата</th><th>Сотрудник</th><th>Проект</th><th>Балл</th><th>Проверяющий</th></tr></thead><tbody>{filtered.filter(r=>selected.includes(r.employee_name)).map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.employee_name}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td><td>{r.reviewer_name}</td></tr>)}</tbody></table></div></>}
     </>}
   </div>;
 }
