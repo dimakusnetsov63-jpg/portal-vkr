@@ -88,6 +88,22 @@ describe("buildReviewFilters", () => {
     expect(filters.dateFrom).toBe("2026-08-01");
     expect(filters.dateTo).toBe("2026-08-20");
   });
+
+  it.each(["manager", "coordinator"] as const)("сохраняет общие фильтры %s при переходе в сводку", department => {
+    const common = { department, city: "Москва", reviewer: "Иванова", search: "  MP-21 " };
+    const registry = buildReviewFilters(state(common));
+    const summary = buildReviewFilters(state({ ...common, tab: "summary" }));
+    expect(registry).toMatchObject({ city: "Москва", reviewer: "Иванова", search: "MP-21" });
+    expect(registry.status).toBeUndefined();
+    expect(summary).toEqual({ ...registry, status: "completed" });
+  });
+
+  it("сохраняет исходный запрос рекрутеров", () => {
+    const filters = buildReviewFilters(state({ tab: "summary", city: "Москва", reviewer: "Иванова" }));
+    expect(filters).not.toHaveProperty("city");
+    expect(filters).not.toHaveProperty("reviewer");
+    expect(filters).not.toHaveProperty("status");
+  });
 });
 
 describe("период по умолчанию", () => {

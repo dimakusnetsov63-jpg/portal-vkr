@@ -20,6 +20,7 @@ import type { EmployeeSummary } from "./qualitySummary";
  */
 
 export interface ChartBar {
+  id?: string;
   label: string;
   /** Процент; `null` — не оценивалось, это не ноль. */
   value: number | null;

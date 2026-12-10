@@ -102,6 +102,8 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
   // вид ей нужны, а поиск по лиду и постраничный реестр нет.
   const onChecklists = filters.tab === "checklists";
   const onSummary = filters.tab === "summary";
+  const sharedFilters = department !== "recruiter";
+  const showRegistrySummary = !onChecklists && (!sharedFilters || !onSummary);
   const emptyState =
     filters.tab === "checklists" || filters.tab === "summary" ? null : EMPTY_STATE[filters.tab];
   const current = activePreset(filters);
@@ -110,8 +112,10 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
     <>
       <p className={primitives.muted}>{department==="recruiter"?"Проверки рекрутеров, прослушка КЦ и самоотказы.":department==="manager"?"Проверки финального собеседования, оформления и работы менеджеров в CRM.":"Проверки координаторов — отдельные шаблоны и статистика."}</p>
 
-      {onChecklists ? null : registry.summaryLoading ? (
+      {showRegistrySummary && (registry.summaryLoading ? (
         <SkeletonCards count={5} className={styles.statGrid} />
+      ) : registry.summaryFailed ? (
+        <ErrorState onRetry={registry.reload} />
       ) : (
         <div className={styles.statGrid}>
           <StatCard icon="shield" value={summary.reviews} label="Проверок за период" />
@@ -119,13 +123,15 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           <StatCard
             icon="bar"
             value={formatPercent(summary.average)}
-            sublabel={summary.scored < summary.reviews ? `по ${summary.scored} из ${summary.reviews}` : undefined}
+            sublabel={summary.scored < summary.reviews
+              ? (sharedFilters ? "По оценённым завершённым: " + summary.scored : `по ${summary.scored} из ${summary.reviews}`)
+              : undefined}
             label="Средний итог"
           />
           <StatCard icon="heart" value={summary.cases} label="Кейсов в аудиотеку" />
           <StatCard icon="alert" value={summary.critical} label="Критических ошибок" />
         </div>
-      )}
+      ))}
 
       <Panel>
         <div className={`${primitives.pillTabs} ${styles.registryTabs}`}>
@@ -169,12 +175,13 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
 
         </div>
         <div className={`${primitives.toolbar} ${styles.registryToolbar}`}>
-          {!onSummary && (
+          {(!onSummary || sharedFilters) && (
           <div className={`${primitives.searchField} ${styles.registrySearch}`}>
             <Icon name="search" size={16} />
             <input
               type="text"
               placeholder={department!=="recruiter"?"№ проверки или сотрудник":"Номер лида или сотрудник"}
+              aria-label={sharedFilters ? "№ проверки или сотрудник" : undefined}
               value={filters.search}
               onChange={(event) => setFilter("search", event.target.value)}
             />
@@ -231,6 +238,25 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
             </Button>
           )}
         </div>
+
+        {sharedFilters && (
+          <div className={styles.coordinatorFilters + " " + styles.registryFacets}>
+            <label>
+              Город
+              <select aria-label="Город" value={filters.city} onChange={event => setFilter("city", event.target.value)}>
+                <option value="">Все города</option>
+                {registry.cities.map(city => <option key={city}>{city}</option>)}
+              </select>
+            </label>
+            <label>
+              Проверяющий
+              <select aria-label="Проверяющий" value={filters.reviewer} onChange={event => setFilter("reviewer", event.target.value)}>
+                <option value="">Все проверяющие</option>
+                {registry.reviewers.map(reviewer => <option key={reviewer}>{reviewer}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
 
         {onSummary && <SummaryPanel filters={filters} revision={registry.revision} />}
 

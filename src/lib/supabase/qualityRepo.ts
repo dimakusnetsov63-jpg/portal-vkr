@@ -13,6 +13,7 @@ import type {
   QualityDepartment,
   QualityReportRow,
   QualityReviewFilters,
+  QualityReviewMetricsRow,
   QualityReviewRow,
   QualityReviewWithScores,
   QualityScoreRow,
@@ -196,18 +197,20 @@ export interface ReviewsPage {
   total: number;
 }
 
-/** Страница реестра проверок. `limit`/`offset` — обязательны осознанно: способа «загрузить всё» здесь нет. */
-export async function listReviews(
-  filters: QualityReviewFilters,
-  limit: number,
-  offset: number,
-): Promise<ReviewsPage> {
-  const supabase = createClient();
-  let query = supabase.from("quality_reviews").select("*", { count: "exact" });
+function quoteFilterValue(value: string) {
+  return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
 
-  query = query.eq("department", filters.department ?? "recruiter");
+function reviewQuery(filters: QualityReviewFilters, columns: string) {
+  const supabase = createClient();
+  let query = supabase.from("quality_reviews").select(columns, { count: "exact" });
+  const department = filters.department ?? "recruiter";
+
+  query = query.eq("department", department);
   if (filters.project) query = query.eq("project", filters.project);
   if (filters.employeeName) query = query.eq("employee_name", filters.employeeName);
+  if (filters.city) query = query.eq("city", filters.city);
+  if (filters.reviewer) query = query.eq("reviewer_name", filters.reviewer);
   if (filters.kind) query = query.eq("kind", filters.kind);
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.dateFrom) query = query.gte("review_date", filters.dateFrom);
@@ -218,21 +221,62 @@ export async function listReviews(
   query = filters.showArchived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (filters.search) {
     const term = filters.search.trim();
-    // Числовой поиск — это номер лида; всё остальное ищется по сотруднику.
-    // `or` с ilike по employee_name и точным совпадением crm_lead_id: искать
-    // «3660718» подстрокой в bigint PostgREST не умеет, да и не нужно.
-    query = /^\d+$/.test(term)
-      ? ((filters.department === "manager" || filters.department === "coordinator") ? query.eq("review_number", term) : query.eq("crm_lead_id", Number(term)))
-      : query.ilike("employee_name", `%${term}%`);
+    if (department === "recruiter") {
+      query = /^\d+$/.test(term)
+        ? query.eq("crm_lead_id", Number(term))
+        : query.ilike("employee_name", '%' + term + '%');
+    } else {
+      const literal = term.replace(/[\\_%]/g, "\\$&");
+      const name = quoteFilterValue('%' + literal + '%');
+      query = query.or('review_number.eq.' + quoteFilterValue(term) + ',employee_name.ilike.' + name);
+    }
   }
 
-  const { data, error, count } = await query
+  query = query
     .order("review_date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .order("created_at", { ascending: false });
 
+  return department === "recruiter" ? query : query.order("id", { ascending: false });
+}
+
+/** Страница реестра проверок. */
+export async function listReviews(
+  filters: QualityReviewFilters,
+  limit: number,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<ReviewsPage> {
+  const query = reviewQuery(filters, "*").range(offset, offset + limit - 1);
+  const { data, error, count } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return { rows: (data ?? []).map(asReviewRow), total: count ?? 0 };
+}
+
+/** Показатели и варианты фильтров без загрузки ответов и снимков чек-листов. */
+export async function listReviewMetrics(
+  filters: QualityReviewFilters,
+  signal: AbortSignal,
+): Promise<QualityReviewMetricsRow[]> {
+  const fields = "employee_name,city,reviewer_name,status,total_score,is_case,has_critical";
+  let columns = fields + ",quality_employee_id";
+  const rows: QualityReviewMetricsRow[] = [];
+  const pageSize = 200;
+  for (let offset = 0;;) {
+    const fetchPage = () => reviewQuery(filters, columns)
+      .range(offset, offset + pageSize - 1)
+      .abortSignal(signal);
+    let response = await fetchPage();
+    if (offset === 0 && response.error?.code === "42703" &&
+        response.error.message.includes("quality_employee_id")) {
+      columns = fields;
+      response = await fetchPage();
+    }
+    if (response.error) throw toError(response.error);
+    const page = (response.data ?? []) as unknown as QualityReviewMetricsRow[];
+    rows.push(...page);
+    offset += page.length;
+    if (page.length === 0 || offset >= (response.count ?? offset)) return rows;
+  }
 }
 
 /** Проверка вместе с ответами — для карточки и для повторного открытия формы. */
