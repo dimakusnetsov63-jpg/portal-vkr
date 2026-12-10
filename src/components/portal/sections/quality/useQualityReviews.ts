@@ -54,6 +54,7 @@ export interface QualityReviewsState {
   /** Перечитать текущую страницу — после сохранения или архивации. */
   reload: () => void;
 
+  revision: number;
   summary: QualitySummary;
   summaryLoading: boolean;
 }
@@ -61,6 +62,15 @@ export interface QualityReviewsState {
 export function useQualityReviews(department: QualityDepartment = "recruiter"): QualityReviewsState {
   const [filters, setFilters] = useState<QualityFilterState>(()=>defaultFilterState(department));
   const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const reload = useCallback(() => setRevision(value => value + 1), []);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') reload(); };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [reload]);
 
   const [rows, setRows] = useState<QualityReviewRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -102,7 +112,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
 
   const query = useMemo(() => buildReviewFilters(filters), [filters]);
 
-  const reload = useCallback(() => {
+  const loadPage = useCallback(() => {
     let cancelled = false;
     setLoading(true);
     setFailed(false);
@@ -112,6 +122,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
         if (cancelled) return;
         setRows(result.rows);
         setTotal(result.total);
+        if (page > 0 && page * PAGE_SIZE >= result.total) setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -123,12 +134,12 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     return () => {
       cancelled = true;
     };
-  }, [query, page]);
+  }, [query, page, revision]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- начальная загрузка и перезагрузка по фильтрам
-    return reload();
-  }, [reload]);
+    return loadPage();
+  }, [loadPage]);
 
   /**
    * Показатели приходят отдельным агрегатом из базы, а не считаются по
@@ -155,7 +166,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     return () => {
       cancelled = true;
     };
-  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind, department]);
+  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind, department, revision]);
 
   const summary = useMemo(() => summarizeReport(report), [report]);
 
@@ -172,6 +183,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     loading,
     failed,
     reload,
+    revision,
     summary,
     summaryLoading,
   };
