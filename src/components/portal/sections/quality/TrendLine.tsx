@@ -63,6 +63,7 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
           </span>
         ))}
       </div>
+      <p className={styles.chartHint}>Пунктир соединяет оценки через месяцы без данных.</p>
 
       <svg className={styles.trendSvg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={caption}>
         <defs>
@@ -92,22 +93,22 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
         {series.map((row, index) => {
           const color = colorFor(row.kind);
 
-          /*
-            Пустые месяцы разрывают линию, а не соединяются кривой через них:
-            соединив, мы нарисовали бы плавный переход там, где данных не
-            было вовсе.
-          */
+          // Consecutive observations are solid; gaps without observations are dashed.
+          const observed = row.points.flatMap((point, i) =>
+            point.value === null ? [] : [{ x: x(i), y: y(point.value), index: i }]);
           const segments: Point[][] = [];
           let current: Point[] = [];
-          row.points.forEach((point, index) => {
-            if (point.value === null) {
-              if (current.length > 0) segments.push(current);
+          const gaps: [Point, Point][] = [];
+          observed.forEach((point, i) => {
+            const previous = observed[i - 1];
+            if (previous && point.index > previous.index + 1) {
+              segments.push(current);
               current = [];
-              return;
+              gaps.push([previous, point]);
             }
-            current.push({ x: x(index), y: y(point.value) });
+            current.push(point);
           });
-          if (current.length > 0) segments.push(current);
+          if (current.length) segments.push(current);
 
           return (
             <g key={row.kind}>
@@ -119,6 +120,7 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
                   className={styles.trendArea}
                 />
               ))}
+              {gaps.map(([from, to], i) => <path key={`gap-${i}`} d={`M ${from.x} ${from.y} L ${to.x} ${to.y}`} fill="none" stroke={color} strokeWidth={2} strokeDasharray="5 5" />)}
               {segments.map((segment, i) => (
                 <path
                   key={`line-${i}`}
