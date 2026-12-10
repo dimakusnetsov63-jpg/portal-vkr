@@ -32,6 +32,8 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
   // странице делили бы одно определение, и второй утащил бы цвет первого.
   const gradientId = useId().replace(/:/g, "");
 
+  const palette = ["#0075df","#d97706","#0d9488","#9333ea","#dc5265","#64748b","#65a30d","#0891b2"];
+  const colorFor = (kind: string) => SERIES_COLOR[kind] ?? palette[series.findIndex(row => row.kind === kind) % palette.length];
   const months = series[0]?.points ?? [];
   if (series.length === 0 || months.length === 0) return null;
 
@@ -56,7 +58,7 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
       <div className={styles.trendLegend}>
         {series.map((row) => (
           <span key={row.kind} className={styles.trendLegendItem}>
-            <i style={{ background: SERIES_COLOR[row.kind] ?? "var(--text-3)" }} />
+            <i style={{ background: colorFor(row.kind) }} />
             {row.label}
           </span>
         ))}
@@ -64,10 +66,10 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
 
       <svg className={styles.trendSvg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={caption}>
         <defs>
-          {series.map((row) => (
-            <linearGradient key={row.kind} id={`${gradientId}-${row.kind}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={SERIES_COLOR[row.kind] ?? "var(--text-3)"} stopOpacity="0.22" />
-              <stop offset="100%" stopColor={SERIES_COLOR[row.kind] ?? "var(--text-3)"} stopOpacity="0" />
+          {series.map((row, index) => (
+            <linearGradient key={row.kind} id={`${gradientId}-${index}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={colorFor(row.kind)} stopOpacity="0.22" />
+              <stop offset="100%" stopColor={colorFor(row.kind)} stopOpacity="0" />
             </linearGradient>
           ))}
         </defs>
@@ -87,8 +89,8 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
           </text>
         ))}
 
-        {series.map((row) => {
-          const color = SERIES_COLOR[row.kind] ?? "var(--text-3)";
+        {series.map((row, index) => {
+          const color = colorFor(row.kind);
 
           /*
             Пустые месяцы разрывают линию, а не соединяются кривой через них:
@@ -109,11 +111,11 @@ export function TrendLine({ series, caption, hint }: { series: TrendSeries[]; ca
 
           return (
             <g key={row.kind}>
-              {segments.map((segment, i) => (
+              {series.length === 1 && segments.map((segment, i) => (
                 <path
                   key={`area-${i}`}
                   d={areaPath(segment, baselineY)}
-                  fill={`url(#${gradientId}-${row.kind})`}
+                  fill={`url(#${gradientId}-${index})`}
                   className={styles.trendArea}
                 />
               ))}
