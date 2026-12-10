@@ -28,10 +28,14 @@ create function public.quality_resolve_employee() returns trigger language plpgs
 declare k text; canonical text; eid uuid;
 begin
  if new.department not in ('manager','coordinator') then return new; end if;
- k:=public.quality_employee_name_key(new.employee_name);
+ canonical:=btrim(regexp_replace(new.employee_name,'[[:space:]]+',' ','g'));
+ k:=public.quality_employee_name_key(canonical);
  if k is null then raise exception 'Укажите ФИО сотрудника'; end if;
- if new.department='manager' and k in ('лаврикова татьяна','лаврикова сашко татьяна') then k:='лаврикова сашко татьяна'; new.employee_name:='Лаврикова Татьяна (Сашко)'; end if;
- insert into public.quality_employees(department,full_name,name_key) values(new.department,trim(new.employee_name),k)
+ if new.department='manager' and k in ('лаврикова татьяна','лаврикова сашко татьяна') then
+  k:='лаврикова сашко татьяна';
+  canonical:='Лаврикова Татьяна (Сашко)';
+ end if;
+ insert into public.quality_employees(department,full_name,name_key) values(new.department,canonical,k)
  on conflict(department,name_key) do update set name_key=excluded.name_key returning id,full_name into eid,canonical;
  new.quality_employee_id:=eid; new.employee_name:=canonical;
  return new;
