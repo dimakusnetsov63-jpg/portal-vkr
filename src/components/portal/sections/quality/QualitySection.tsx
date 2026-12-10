@@ -231,7 +231,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           )}
         </div>
 
-        {onSummary && <SummaryPanel filters={filters} />}
+        {onSummary && <SummaryPanel filters={filters} revision={registry.revision} />}
 
         {!onSummary && registry.loading && <SkeletonRows rows={9} />}
         {!onSummary && !registry.loading && registry.failed && <ErrorState onRetry={registry.reload} />}
