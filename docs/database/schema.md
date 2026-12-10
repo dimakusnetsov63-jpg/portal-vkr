@@ -1061,3 +1061,7 @@ unique (role, section, project) where project is not null
 TASK-010 перевёл раздел на реальные данные Supabase. Excel теперь только
 разовый источник переноса (`scripts/import-vacancy-data.mjs`), не
 постоянный генератор.
+
+### Тайные проверки ОРП
+
+`quality_reviews.review_number` может заменять CRM-лид у координаторов и менеджеров. `manager_details` сохраняет общие поля тайной проверки обоих отделов; `group_scores` — нормализованные проценты, `manager_details.metrics` — диагностические показатели оригинала. `source_rule` в ответах является снимком критерия и его баллов.

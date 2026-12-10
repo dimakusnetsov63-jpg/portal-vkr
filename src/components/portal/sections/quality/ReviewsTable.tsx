@@ -38,7 +38,7 @@ const CELL: Record<ReviewColumnId, (review: QualityReviewRow) => ReactNode> = {
     </div>
   ),
   reviewDate: (review) => <span className={primitives.mono}>{fmtDate(new Date(review.review_date))}</span>,
-  lead: (review) => <span className={`${primitives.mono} ${primitives.muted}`}>{review.department==="manager"?review.review_number??"—":review.crm_lead_id??"—"}</span>,
+  lead: (review) => <span className={`${primitives.mono} ${primitives.muted}`}>{review.department!=="recruiter"?review.review_number??"—":review.crm_lead_id??"—"}</span>,
   project: (review) => review.project,
   kind: (review) => <span className={primitives.muted}>{kindLabels(review.department)[review.kind as "call" | "refusal"]}</span>,
   total: (review) => (
@@ -116,7 +116,7 @@ export function ReviewsTable({
     });
   }
 
-  const isManager=rows[0]?.department==="manager";
+  const isManager=!!rows[0]&&rows[0].department!=="recruiter";
   const availableColumns=REVIEW_COLUMNS.filter(c=>!isManager||!["violation","objection"].includes(c.id)).map(c=>isManager&&c.id==="lead"?{...c,label:"№ проверки"}:c);
   const columns = availableColumns.filter((column) => visible.includes(column.id));
 
