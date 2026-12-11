@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useId,useMemo,useState} from "react";
 import {usePortal} from "@/components/portal/context/PortalContext";
 import {Badge} from "@/components/portal/ui/Badge";
 import {Button} from "@/components/portal/ui/Button";
@@ -47,6 +47,7 @@ export function ManagerReviewForm({department,checklists,existing,onClose,onSave
  const namesError = namesState === "error";
  const [namesRetry,setNamesRetry]=useState(0);
  const [newName,setNewName]=useState("");
+ const employeeInputId = useId();
  useEffect(() => {
   const request = new AbortController();
   void listQualityEmployeeHistory(department, request.signal).then(rows => {
@@ -92,7 +93,15 @@ export function ManagerReviewForm({department,checklists,existing,onClose,onSave
    <label className={primitives.field}><span>Шаблон / направление</span><select value={selectedId} disabled={!!review||!project} onChange={e=>selectTemplate(e.target.value)}><option value="">Выберите шаблон</option>{projectTemplates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}{review&&!projectTemplates.some(t=>t.id===selectedId)&&<option value={selectedId}>{details.template_title??"Сохранённый шаблон"}</option>}</select></label>
    {coordinator&&<label className={primitives.field}><span>Город</span><input value={city} onChange={e=>{setCity(e.target.value);setDirty(true);}}/></label>}
    <label className={primitives.field}><span>Проверяющий</span><input value={reviewer} maxLength={200} onChange={e=>{setReviewer(e.target.value);setDirty(true);}}/></label>
-   <label className={primitives.field}><span>{coordinator?"Проверяемый координатор":"Проверяемый менеджер"}</span><EmployeePicker value={employee} options={employeeOptions} preferred={projectNames} status={namesState} onChange={v=>{setEmployee(v);setNewName("");setDirty(true);}} onAdd={v=>{setEmployee(v);setNewName(v);setDirty(true);}}/>{namesError&&<Button size="sm" onClick={()=>{setNamesState("loading");setNamesRetry(n=>n+1);}}>Повторить загрузку сотрудников</Button>}</label>
+   <div className={primitives.field}>
+    <label htmlFor={employeeInputId}>{coordinator?"Проверяемый координатор":"Проверяемый менеджер"}</label>
+    {namesError&&<Button size="sm" onClick={()=>{setNamesState("loading");setNamesRetry(n=>n+1);}}>
+      Повторить загрузку сотрудников
+    </Button>}
+    <EmployeePicker inputId={employeeInputId} value={employee} options={employeeOptions} preferred={projectNames}
+      status={namesState} onChange={v=>{setEmployee(v);setNewName("");setDirty(true);}}
+      onAdd={v=>{setEmployee(v);setNewName(v);setDirty(true);}}/>
+   </div>
   </div>
   {project&&!projectTemplates.length&&!review&&<div className={primitives.banner}>Для этого проекта нет шаблона в предоставленном исходнике. Чужой чек-лист не подставляется.</div>}
   {selectedId&&!tree&&<div className={primitives.banner}>{treeError||"Загрузка шаблона…"} {treeError&&<Button size="sm" onClick={()=>{setTreeState(null);setRetry(n=>n+1);}}>Повторить</Button>}</div>}
