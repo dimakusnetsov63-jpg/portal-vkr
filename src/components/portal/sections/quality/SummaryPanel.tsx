@@ -7,7 +7,8 @@ import { EmptyState, ErrorState, SkeletonRows } from "@/components/portal/ui/Sta
 import {
   listReviews,
   getChecklistTree,
-  getReview,
+  listCriterionAnswers,
+  type QualityCriterionAnswer,
   loadObjectionStats,
   loadReport,
   loadReportByGroup,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/supabase/qualityRepo";
 import type {
   QualityReviewRow,
-  QualityScoreRow,
   QualityBucketRow,
   QualityGroupReportRow,
   QualityMonthRow,
@@ -304,7 +304,7 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const [loading,setLoading]=useState(true);
   const [failed,setFailed]=useState(false);
   const [tab,setTab]=useState<"overview"|"employees"|"projects"|"compare"|"criteria">("overview");
-  const [detail,setDetail]=useState<QualityScoreRow[]>([]);
+  const [detail,setDetail]=useState<QualityCriterionAnswer[]>([]);
   const [detailBusy,setDetailBusy]=useState(false);
   const [detailError,setDetailError]=useState(false);
   const [detailKey,setDetailKey]=useState("");
@@ -371,27 +371,23 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const detailScope=JSON.stringify([revision,filtered.map(r=>[r.id,r.version]).sort()]);
   useEffect(()=>{
     if(tab!=="criteria"||loading||failed)return;
-    let cancelled=false;
+    const request = new AbortController();
     const ids=(JSON.parse(detailScope) as [number,[string,number][]])[1].map(([id])=>id);
     async function run(){
       setDetailBusy(true);setDetailError(false);setDetailKey("");
       try{
-        const result:QualityScoreRow[]=[];
-        for(let i=0;i<ids.length;i+=8){
-          if(cancelled)return;
-          const batch=await Promise.all(ids.slice(i,i+8).map(id=>getReview(id)));
-          result.push(...batch.flatMap(r=>r.scores));
-        }
-        if(!cancelled){setDetail(result);setDetailKey(detailScope);}
-      }catch{if(!cancelled)setDetailError(true);}
-      finally{if(!cancelled)setDetailBusy(false);}
+        const result = await listCriterionAnswers(ids, request.signal);
+        if(!request.signal.aborted){setDetail(result);setDetailKey(detailScope);}
+      }catch{if(!request.signal.aborted)setDetailError(true);}
+      finally{if(!request.signal.aborted)setDetailBusy(false);}
     }
     void run();
-    return ()=>{cancelled=true;};
+    return ()=>request.abort();
   },[tab,loading,failed,detailScope]);
   const questions=new Map<string,{title:string;group:string;count:number;zero:number;one:number;two:number}>();
+  const answeredReviews = new Set<string>();
   if(detailKey===detailScope)for(const score of detail){
-    if(score.is_na||score.value===null||![0,1,2].includes(score.value))continue;
+    answeredReviews.add(score.review_id);
     const key=JSON.stringify([score.item_id,score.item_title,score.group_title]);
     const q=questions.get(key)??{title:score.item_title,group:score.group_title,count:0,zero:0,one:0,two:0};
     q.count++;if(score.value===0)q.zero++;else if(score.value===1)q.one++;else q.two++;questions.set(key,q);
@@ -429,7 +425,30 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
     {tab==="employees"&&<><h3>{manager?"Карточки менеджеров":"Карточки координаторов"}</h3><div className={styles.coordinatorPicker}>{employees.map(e=><button type="button" className={styles.coordinatorAction} aria-pressed={openPerson===e.key} key={e.key} onClick={()=>setOpenPerson(openPerson===e.key?"":e.key)}>{e.name} · {pct(e.average)} · {e.count} пров.</button>)}</div>{employees.filter(e=>e.key===openPerson).map(e=><section key={e.key} className={styles.chart}><h3>{e.name}</h3><p className={styles.fieldNote}>Проверок: {e.count} · Среднее: {pct(e.average)} · Нулевых: {e.zero}</p><TrendLine series={[series(e.name,e.items,e.key)]} caption="Индивидуальная динамика"/><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Дата</th><th>Проект</th><th>Оценка</th></tr></thead><tbody>{e.items.map(r=><tr key={r.id}><td>{r.review_date}</td><td>{r.project}</td><td>{fmt(r.total_score)}</td></tr>)}</tbody></table></div></section>)}{table(employees)}<h3>Помесячная матрица сотрудников</h3><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Сотрудник</th>{months.map(m=><th key={m}>{monthLabel(m)}</th>)}</tr></thead><tbody>{employees.map(e=><tr key={e.key}><td>{e.name}</td>{months.map(m=>{const v=coordinatorStats(e.items.filter(r=>r.review_date.startsWith(m))).average;return <td key={m}><Badge color={scoreTone(v)}>{fmt(v)}</Badge></td>;})}</tr>)}</tbody></table></div></>}
     {tab==="projects"&&<>{table(projects)}<TrendLine series={projects.map(p=>series(p.name,p.items))} caption="Динамика проектов"/><h3>Проверяющие</h3>{table(group(r=>r.reviewer_name))}</>}
     {tab==="criteria"&&<><h3>Качество по блокам чек-листов</h3><p className={styles.fieldNote}>Только фактические оценки блоков. Разные идентификаторы шаблонов не объединяются. Порог внимания — ниже 60%. Исторические проверки без оценок блоков исключены.</p>{!blockRows.length?<EmptyState title="Нет детальных оценок" text="Оценки появятся после заполнения проверок по чек-листам."/>:<><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Блок</th><th>Оценок</th><th>Средний %</th><th>Нулевых</th><th>Ниже 60%</th></tr></thead><tbody>{blockRows.map(b=><tr key={b.id}><td><button className={styles.coordinatorAction} type="button" onClick={()=>setBlock(b.id)}>{blockNames[b.id]??b.id}</button></td><td>{b.count}</td><td><Badge color={scoreTone(b.average)}>{fmt(b.average)}</Badge></td><td>{b.zero}</td><td>{b.low}</td></tr>)}</tbody></table></div>{activeBlock&&<><h3>{blockNames[activeBlock]??activeBlock}</h3><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Сотрудник / проект</th><th>Оценок</th><th>Средний %</th><th>Ниже 60%</th></tr></thead><tbody>{[...employees,...projects].map((e,i)=>({name:e.name,key:i,...blockStats(activeBlock,e.items)})).filter(e=>e.count>0).map(e=><tr key={e.key}><td>{e.name}</td><td>{e.count}</td><td>{fmt(e.average)}</td><td>{e.low}</td></tr>)}</tbody></table></div><TrendLine series={[{kind:activeBlock,label:blockNames[activeBlock]??activeBlock,points:months.map(month=>{const stat=blockStats(activeBlock,filtered.filter(r=>r.review_date.startsWith(month)));return {month,label:monthLabel(month),value:stat.average,reviews:stat.count};})}]} caption="Динамика блока"/></>}</>}</>}
-    {tab==="criteria"&&<><h3>Отдельные вопросы чек-листов</h3><p className={styles.fieldNote}>Распределение фактических ответов 0/1/2. Переключатели Да/Нет могут использовать ту же шкалу, поэтому нули здесь не считаются ошибками. Неприменимые и пустые ответы исключены.</p><button className={styles.coordinatorAction} type="button" disabled={detailBusy} onClick={()=>setRefresh(v=>v+1)}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>{detailError&&<p role="alert">Не удалось загрузить ответы. Повторите попытку.</p>}{detailKey===detailScope&&<div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Блок</th><th>Вопрос</th><th>Ответов</th><th>0</th><th>1</th><th>2</th></tr></thead><tbody>{[...questions].map(([key,q])=><tr key={key}><td>{q.group}</td><td>{q.title}</td><td>{q.count}</td><td>{q.zero}</td><td>{q.one}</td><td>{q.two}</td></tr>)}</tbody></table>{!questions.size&&<p>Нет фактических ответов по вопросам.</p>}</div>}</>}
+    {tab==="criteria"&&<>
+      <h3>Отдельные вопросы чек-листов</h3>
+      <p className={styles.fieldNote}>
+        Распределение фактических ответов 0/1/2. Переключатели Да/Нет могут использовать ту же шкалу.
+        Неприменимые и пустые ответы исключены.
+      </p>
+      <button className={styles.coordinatorAction} type="button" disabled={detailBusy}
+        onClick={()=>setRefresh(v=>v+1)}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>
+      {detailError&&<p role="alert">Не удалось загрузить ответы. Повторите попытку.</p>}
+      {detailKey===detailScope&&<>
+        <p className={styles.fieldNote}>Проверок с ответами: {answeredReviews.size} из {total.count}.</p>
+        {questions.size===0
+          ? <EmptyState title="Нет ответов по вопросам" text="Для этих проверок нет сохранённых ответов."/>
+          : <div className={styles.coordinatorTable}>
+            <table className={primitives.table}>
+              <thead><tr><th>Блок</th><th>Вопрос</th><th>Ответов</th><th>0</th><th>1</th><th>2</th></tr></thead>
+              <tbody>{[...questions].map(([key,q])=><tr key={key}>
+                <td>{q.group}</td><td>{q.title}</td><td>{q.count}</td>
+                <td>{q.zero}</td><td>{q.one}</td><td>{q.two}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+      </>}
+    </>}
     {tab==="compare"&&<>
       <p>Выберите до пяти сотрудников для сравнения.</p>
       <input className={styles.coordinatorSearch} placeholder="Найти сотрудника для сравнения"

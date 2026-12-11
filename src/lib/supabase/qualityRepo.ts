@@ -279,6 +279,43 @@ export async function listReviewMetrics(
   }
 }
 
+export type QualityCriterionAnswer = Pick<QualityScoreRow,
+  "review_id" | "item_id" | "item_title" | "group_title" | "value"
+>;
+
+/** Только фактические ответы выбранных проверок, с обычной проверкой RLS. */
+export async function listCriterionAnswers(
+  reviewIds: string[],
+  signal: AbortSignal,
+): Promise<QualityCriterionAnswer[]> {
+  const ids = [...new Set(reviewIds)];
+  if (ids.length === 0) return [];
+  const answers: QualityCriterionAnswer[] = [];
+  const batchSize = 40;
+  const pageSize = 500;
+  const supabase = createClient();
+  for (let start = 0; start < ids.length; start += batchSize) {
+    const batch = ids.slice(start, start + batchSize);
+    for (let offset = 0;;) {
+      const { data, count, error } = await supabase.from("quality_review_scores")
+        .select("review_id,item_id,item_title,group_title,value", { count: "exact" })
+        .in("review_id", batch)
+        .eq("is_na", false)
+        .in("value", [0, 1, 2])
+        .order("review_id")
+        .order("item_id")
+        .range(offset, offset + pageSize - 1)
+        .abortSignal(signal);
+      if (error) throw toError(error);
+      if (!data?.length) break;
+      answers.push(...data);
+      offset += data.length;
+      if (count !== null && offset >= count) break;
+    }
+  }
+  return answers;
+}
+
 /** Проверка вместе с ответами — для карточки и для повторного открытия формы. */
 export async function getReview(reviewId: string): Promise<QualityReviewWithScores> {
   const supabase = createClient();
