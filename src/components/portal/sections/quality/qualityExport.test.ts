@@ -13,4 +13,25 @@ describe("quality xlsx export",()=>{
   it("делает три листа, объединяет критерии и оставляет отсутствующие пустыми",async()=>{
     const datasets:QualityExportDataset[]=[
       {department:"recruiter",reviews:[review("r1","recruiter","A",{"g1":80}),review("r2","recruiter","B",{"g2":60})],answers:[answer("r1","g1","Коммуникация","Приветствие",2),answer("r2","g2","Коммуникация","Комментарий",1)]},
-      {department:"manager",reviews:[review("m1","manager","A",{"gm":75})],answers:[answer("m1","gm...[truncated]
+      {department:"manager",reviews:[review("m1","manager","A",{"gm":75})],answers:[answer("m1","gm","Финал","Закрытие",1,{yesPoints:5,partialPoints:2.5})]},
+      {department:"coordinator",reviews:[],answers:[]},
+    ];
+    const workbook=await buildQualityWorkbook(datasets);
+    expect(workbook.worksheets.map(s=>s.name)).toEqual(["Рекрутеры","Менеджеры","Координаторы"]);
+    const recruiter=workbook.getWorksheet("Рекрутеры")!;
+    const headers=(recruiter.getRow(1).values as unknown[]).map(String);
+    const hello=headers.indexOf("Коммуникация · Приветствие");
+    const crm=headers.indexOf("Коммуникация · Комментарий");
+    expect(headers.filter(h=>h==="Блок · Коммуникация, %")).toHaveLength(1);
+    expect(recruiter.getRow(2).getCell(hello).value).toBe(2);
+    expect(recruiter.getRow(2).getCell(crm).value).toBeNull();
+    expect(recruiter.getRow(3).getCell(hello).value).toBeNull();
+    expect(recruiter.getRow(3).getCell(crm).value).toBe(1);
+    const manager=workbook.getWorksheet("Менеджеры")!;
+    const mh=(manager.getRow(1).values as unknown[]).map(String);
+    expect(manager.getRow(2).getCell(mh.indexOf("Финал · Закрытие")).value).toBe(2.5);
+    const bytes=await workbook.xlsx.writeBuffer();
+    const roundtrip=new ExcelJS.Workbook(); await roundtrip.xlsx.load(bytes);
+    expect(roundtrip.getWorksheet("Менеджеры")?.rowCount).toBe(2);
+  });
+});
