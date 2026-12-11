@@ -9,7 +9,7 @@ import {
   bulkUpdateAddressesFromImport,
   listActiveAddressesForProject,
 } from "../supabase/addressesRepo";
-import { aggregateByObject, planAddressWrites } from "./addressPlan";
+import { planAddressWrites, type ImportedObject } from "./addressPlan";
 import { buildHistoryRows } from "./demandHistoryPlan";
 import { upsertAddressDemandHistory } from "../supabase/addressDemandHistoryRepo";
 
@@ -86,12 +86,14 @@ export async function importDemand(input: ImportDemandInput): Promise<ImportRepo
   }
 
   const warnings: string[] = [];
-  const objects = aggregateByObject(rows);
-  if (objects.length < rows.length) {
-    warnings.push(
-      `${rows.length} строк(и) файла сведены в ${objects.length} объект(ов): строки с одинаковым проектом, городом, адресом и должностью объединены, их потребность сложена (один открытый тикет = один требуемый человек)`,
-    );
-  }
+  const objects: ImportedObject[] = rows.map((row) => ({
+    project: row.project,
+    city: row.city,
+    position: row.position,
+    address: row.address!,
+    required: row.demand,
+    conditions: row.conditions,
+  }));
 
   // В режиме «Синхронизировать» карточки нужны всегда — даже если из файла
   // не пришло ни одного объекта, ведь именно тогда обнулять придётся всё.

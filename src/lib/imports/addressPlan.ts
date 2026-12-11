@@ -114,12 +114,15 @@ export function planAddressWrites(
   mode: ImportMode,
   project: string,
 ): AddressWritePlan {
-  const cardByKey = new Map<string, AddressRow>();
+  const cardByKey = new Map<string, AddressRow[]>();
   for (const card of existingCards) {
     // Карточка без специализации не может совпасть со строкой файла — там
     // должность есть всегда (её отсутствие отсекает validateRow).
     if (!card.position) continue;
-    cardByKey.set(objectKey(card.project, card.city, card.position, card.full_address), card);
+    const key = objectKey(card.project, card.city, card.position, card.full_address);
+    const cards = cardByKey.get(key) ?? [];
+    cards.push(card);
+    cardByKey.set(key, cards);
   }
 
   const creates: AddressInsert[] = [];
@@ -128,7 +131,7 @@ export function planAddressWrites(
   const matchedCardIds = new Set<string>();
 
   for (const object of objects) {
-    const card = cardByKey.get(objectKey(object.project, object.city, object.position, object.address));
+    const card = cardByKey.get(objectKey(object.project, object.city, object.position, object.address))?.shift();
     if (card) {
       matchedCardIds.add(card.id);
       const required = mode === "add" ? card.required_count + object.required : object.required;

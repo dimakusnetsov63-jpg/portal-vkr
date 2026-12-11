@@ -24,15 +24,18 @@ export function buildHistoryRows(
   demandDate: string,
   importId: string,
 ): AddressDemandHistoryInsert[] {
-  const idByKey = new Map<string, string>();
+  const idByKey = new Map<string, string[]>();
   for (const card of [...existingCards, ...insertedCards]) {
     if (!card.position) continue;
-    idByKey.set(objectKey(card.project, card.city, card.position, card.full_address), card.id);
+    const key = objectKey(card.project, card.city, card.position, card.full_address);
+    const ids = idByKey.get(key) ?? [];
+    ids.push(card.id);
+    idByKey.set(key, ids);
   }
 
   const rows: AddressDemandHistoryInsert[] = [];
   for (const row of preview) {
-    const addressId = idByKey.get(objectKey(row.project, row.city, row.position, row.address));
+    const addressId = idByKey.get(objectKey(row.project, row.city, row.position, row.address))?.shift();
     // Не должно происходить — каждая строка preview пришла либо из
     // existingCards (update/zero), либо стала insertedCards (create).
     // Пропускаем защитно, а не бросаем: одна не найденная карточка не
