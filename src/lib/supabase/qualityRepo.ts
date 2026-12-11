@@ -302,7 +302,7 @@ export async function listQualityEmployeeHistory(
 
 export type QualityCriterionAnswer = Pick<QualityScoreRow,
   "review_id" | "item_id" | "item_title" | "group_id" | "group_title" | "value"
->;
+> & Partial<Pick<QualityScoreRow, "group_sort_order" | "item_sort_order" | "source_rule">>;
 
 /** Имена блоков для старых записей, в которых имя не было сохранено. */
 export async function listQualityGroupTitles(ids: string[], signal: AbortSignal): Promise<Map<string, string>> {
@@ -335,7 +335,7 @@ export async function listCriterionAnswers(
     const batch = ids.slice(start, start + batchSize);
     for (let offset = 0;;) {
       const { data, count, error } = await supabase.from("quality_review_scores")
-        .select("review_id,item_id,item_title,group_id,group_title,value", { count: "exact" })
+        .select("review_id,item_id,item_title,group_id,group_title,group_sort_order,item_sort_order,source_rule,value", { count: "exact" })
         .in("review_id", batch)
         .eq("is_na", false)
         .in("value", [0, 1, 2])
