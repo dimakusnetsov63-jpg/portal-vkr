@@ -14,10 +14,14 @@ describe("quality xlsx export",()=>{
     const datasets:QualityExportDataset[]=[
       {department:"recruiter",reviews:[review("r1","recruiter","A",{"g1":80}),review("r2","recruiter","B",{"g2":60})],answers:[answer("r1","g1","Коммуникация","Приветствие",2),answer("r2","g2","Коммуникация","Комментарий",1)]},
       {department:"manager",reviews:[review("m1","manager","A",{"gm":75})],answers:[answer("m1","gm","Финал","Закрытие",1,{yesPoints:5,partialPoints:2.5})]},
-      {department:"coordinator",reviews:[],answers:[]},
+      {department:"coordinator",reviews:[review("c1","coordinator","Самокат",{})],answers:[],columnSeeds:[answer("","cg","Связь","Своевременная связь",2)]},
     ];
     const workbook=await buildQualityWorkbook(datasets);
     expect(workbook.worksheets.map(s=>s.name)).toEqual(["Рекрутеры","Менеджеры","Координаторы"]);
+    const coordinator=workbook.getWorksheet("Координаторы")!;
+    const ch=(coordinator.getRow(1).values as unknown[]).map(String);
+    expect(ch).toContain("Связь · Своевременная связь");
+    expect(coordinator.getRow(2).getCell(ch.indexOf("Связь · Своевременная связь")).value).toBeNull();
     const recruiter=workbook.getWorksheet("Рекрутеры")!;
     const headers=(recruiter.getRow(1).values as unknown[]).map(String);
     const hello=headers.indexOf("Коммуникация · Приветствие");
