@@ -1,5 +1,5 @@
 import type ExcelJS from "exceljs";
-import { listCriterionAnswers, listReviews, type QualityCriterionAnswer } from "@/lib/supabase/qualityRepo";
+import { getChecklistTree, listChecklists, listCriterionAnswers, listReviews, type QualityCriterionAnswer } from "@/lib/supabase/qualityRepo";
 import type { Json } from "@/lib/supabase/database.types";
 import type { QualityDepartment, QualityReviewRow } from "@/lib/supabase/quality.types";
 
@@ -13,6 +13,7 @@ export interface QualityExportDataset {
   department: QualityDepartment;
   reviews: QualityReviewRow[];
   answers: QualityCriterionAnswer[];
+  columnSeeds?: QualityCriterionAnswer[];
 }
 
 interface CriterionColumn { key: string; group: string; title: string }
@@ -52,7 +53,7 @@ function uniqueColumns(answers: QualityCriterionAnswer[]): { blocks: BlockColumn
 
 function addSheet(workbook: ExcelJS.Workbook, dataset: QualityExportDataset, sheetName: string) {
   const sheet = workbook.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 1, xSplit: 6 }] });
-  const { blocks, criteria } = uniqueColumns(dataset.answers);
+  const { blocks, criteria } = uniqueColumns([...dataset.answers, ...(dataset.columnSeeds ?? [])]);
   const fixed = [
     ["review_date", "Дата проверки"], ["employee_name", "Сотрудник"], ["project", "Проект"],
     ["city", "Город"], ["reviewer_name", "Проверяющий"], ["number", "№ проверки / CRM-лид"],
@@ -138,8 +139,27 @@ async function loadDepartment(department: QualityDepartment, dateFrom: string, d
     offset += page.rows.length;
     if (!page.rows.length || offset >= page.total) break;
   }
-  const answers = await listCriterionAnswers(reviews.map(review => review.id), signal);
-  return { department, reviews, answers };
+  const [answers, checklists] = await Promise.all([
+    listCriterionAnswers(reviews.map(review => review.id), signal),
+    listChecklists(department),
+  ]);
+  const trees = await Promise.all(checklists.map(checklist => getChecklistTree(checklist.id)));
+  const columnSeeds: QualityCriterionAnswer[] = trees.flatMap(tree =>
+    tree.groups.flatMap(({ group, items }) =>
+      items.map(item => ({
+        review_id: "",
+        item_id: item.id,
+        item_title: item.title,
+        group_id: group.id,
+        group_title: group.title,
+        group_sort_order: group.sort_order,
+        item_sort_order: item.sort_order,
+        source_rule: item.source_rule,
+        value: null,
+      })),
+    ),
+  );
+  return { department, reviews, answers, columnSeeds };
 }
 
 export async function exportQualityXlsx(dateFrom: string, dateTo: string): Promise<void> {
