@@ -29,6 +29,7 @@ export function ContractsSection() {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [newContract, setNewContract] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,6 +61,21 @@ export function ContractsSection() {
     link.href = `/api/contracts?id=${row.id}`;
     link.download = "";
     link.click();
+  }
+
+  async function remove(row: ContractListRow) {
+    if (deletingId || !window.confirm(`Удалить договор ${row.party_name} из проекта «${row.project}»?`)) return;
+    setDeletingId(row.id);
+    try {
+      const response = await fetch(`/api/contracts?id=${encodeURIComponent(row.id)}`, { method: "DELETE" });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Не удалось удалить договор");
+      setResult((current) => ({ ...current, rows: current.rows.filter((item) => item.id !== row.id) }));
+      pushToast("Договор удалён");
+    } catch (reason) {
+      pushToast(reason instanceof Error ? reason.message : "Не удалось удалить договор", "error");
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -113,7 +129,10 @@ export function ContractsSection() {
                   <tr key={row.id}>
                     <td>{row.project}</td><td>{row.party_name}</td><td>{row.template_label}</td>
                     <td>{row.signed_on.split("-").reverse().join(".")}</td>
-                    <td><a href={`/api/contracts?id=${row.id}`} download aria-label={`Скачать договор: ${row.party_name}`}>Скачать Word</a></td>
+                    <td className={styles.fileActions}>
+                      <a href={`/api/contracts?id=${row.id}`} download aria-label={`Скачать договор: ${row.party_name}`}>Скачать Word</a>
+                      {editable && <Button size="sm" danger disabled={deletingId === row.id} onClick={() => void remove(row)}>{deletingId === row.id ? "Удаление…" : "Удалить"}</Button>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -42,6 +42,13 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.fileActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
 .input {
   min-height: var(--control-h-md);
   padding: 0 var(--sp-3);

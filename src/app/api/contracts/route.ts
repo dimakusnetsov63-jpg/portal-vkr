@@ -105,3 +105,17 @@ export async function POST(request: Request) {
     return failure("Не удалось сформировать договор", 500);
   }
 }
+
+export async function DELETE(request: Request) {
+  const session = await getPortalSession();
+  if (!session) return failure("Войдите в портал", 401);
+  if (!canEditSection(session.user.permissions, "contracts")) return failure("Нет права удалять договоры", 403);
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id || !uuid.test(id)) return failure("Неверный номер договора", 400);
+
+  const db = contractDb(session);
+  const result = await db.from("project_contracts").delete().eq("id", id).select("id").maybeSingle();
+  if (result.error) return failure(result.error.code === "42501" ? "Нет доступа к договору" : "Не удалось удалить договор", result.error.code === "42501" ? 403 : 500);
+  if (!result.data) return failure("Договор не найден или уже удалён", 404);
+  return new Response(null, { status: 204, headers: noStore });
+}
