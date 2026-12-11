@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import type {RateRow,RateCardRow} from "@/lib/supabase/rates.types";
-import {calculateCourier,courierRates,isSamokatCalculator,SAMOKAT_CALCULATOR_SOURCE} from "./samokatCalculatorModel";
+import {calculateCourier,courierRates,isSamokatCalculator} from "./samokatCalculatorModel";
 const rate={id:"r",position:"вело-курьер",shift_hours:12,rate_hour:100,rate_piece:60,pieces_per_shift:48,rate_shift:2400,surcharge_per_shift:940,shifts_per_week:4,shifts_per_month:15,bonus_per_month:null,extras:[{id:"1",label:"Доплата за вес",value:"50"}]} as RateRow;
 describe("Samokat calculator",()=>{
  it("matches the portal's standard rate and reference formula without duplicate extras",()=>{
@@ -16,7 +16,7 @@ describe("Samokat calculator",()=>{
   expect(courierRates([{rate,card},{rate:{...rate,position:"Сборщик"},card},{rate,card:{...card,project:"Самокат Вахта"}}])).toEqual([{rate,card}]);
  });
  it("matches only the intended reference material",()=>{
-  const m={category:"reference",source_url:SAMOKAT_CALCULATOR_SOURCE+"/edit?gid=349755071",archived:false};
-  expect(isSamokatCalculator(m)).toBe(true);expect(isSamokatCalculator({...m,archived:true})).toBe(false);expect(isSamokatCalculator({...m,source_url:SAMOKAT_CALCULATOR_SOURCE+"fake"})).toBe(false);
+  const m={title:"Калькулятор Самокат Курьеры",project:"Самокат",category:"reference",archived:false};
+  expect(isSamokatCalculator(m)).toBe(true);expect(isSamokatCalculator({...m,archived:true})).toBe(false);expect(isSamokatCalculator({...m,title:"Калькулятор Самокат"})).toBe(false);
  });
 });

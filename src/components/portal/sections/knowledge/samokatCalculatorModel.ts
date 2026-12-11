@@ -1,9 +1,8 @@
 import type { RateRow } from "@/lib/supabase/rates.types";
 import { incomePerShift, incomePerWeek, incomePerMonth, type RateWithCard } from "../rates/rateMetrics";
 
-export const SAMOKAT_CALCULATOR_SOURCE="https://docs.google.com/spreadsheets/d/1VWA_MM0P0gs377KB7pM6LixaVzswdrFSZrdamDBsX5U";
-export function isSamokatCalculator(material:{category:string;source_url:string;archived:boolean}){
- return !material.archived&&material.category==="reference"&&(material.source_url===SAMOKAT_CALCULATOR_SOURCE||material.source_url.startsWith(SAMOKAT_CALCULATOR_SOURCE+"/")||material.source_url.startsWith(SAMOKAT_CALCULATOR_SOURCE+"?"));
+export function isSamokatCalculator(material:{title:string;project:string;category:string;archived:boolean}){
+ return !material.archived&&material.category==="reference"&&material.project.trim().toLowerCase()==="самокат"&&/калькулятор.*курьер/iu.test(material.title);
 }
 export function courierRates(rows:RateWithCard[]){
  return rows.filter(({rate,card})=>card.project.trim().toLowerCase()==="самокат"&&/курьер/iu.test(rate.position))

@@ -491,7 +491,7 @@ export function PortalProvider({
     }
   }, []);
 
-  const needListOptions = routeReady && (["demand","addresses","candidates","vacancies","rates","knowledge","quality","settings"].includes(activePage) || selectedRealCandidateId !== null || selectedAddressId !== null || selectedRateId !== null);
+  const needListOptions = routeReady && (["demand","addresses","candidates","vacancies","contracts","rates","knowledge","quality","settings"].includes(activePage) || selectedRealCandidateId !== null || selectedAddressId !== null || selectedRateId !== null);
   useEffect(() => {
     if (!needListOptions) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
