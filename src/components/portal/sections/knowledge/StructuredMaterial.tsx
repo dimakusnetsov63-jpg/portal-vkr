@@ -11,7 +11,7 @@ function LinkedText({text}:{text:string}){
  return <>{parts.map((p,i)=>p.startsWith("https://")?<a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a>:p)}</>;
 }
 function MaterialLine({line}:{line:string}){
- const image=line.match(/^!\[([^\]]*)\]\((https?:\/\/[^)]+)\)$/u);
+ const image=line.match(/^!\[([^\]]*)\]\(((?:https?:\/\/|\/)[^)]+)\)$/u);
  if(image) return <figure className={styles.materialImage}><img src={image[2]} alt={image[1]||"Изображение"} loading="lazy" /></figure>;
  return <LinkedText text={line}/>;
 }
