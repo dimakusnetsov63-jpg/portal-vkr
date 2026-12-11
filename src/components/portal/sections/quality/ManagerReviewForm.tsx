@@ -6,8 +6,8 @@ import {Button} from "@/components/portal/ui/Button";
 import {EmployeePicker,employeeKey} from "./EmployeePicker";
 import {Modal} from "@/components/portal/ui/Modal";
 import {activeListOptions} from "@/lib/portal/candidateOptions";
-import {getChecklistTree,saveReview,listReviews} from "@/lib/supabase/qualityRepo";
-import type {QualityChecklistRow,QualityChecklistTree,QualityReviewWithScores,QualityDepartment,QualityReviewRow} from "@/lib/supabase/quality.types";
+import {getChecklistTree,saveReview,listQualityEmployeeHistory,type QualityEmployeeHistoryRow} from "@/lib/supabase/qualityRepo";
+import type {QualityChecklistRow,QualityChecklistTree,QualityReviewWithScores,QualityDepartment} from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import {ManagerSourceFields} from "./ManagerSourceFields";
@@ -41,12 +41,23 @@ export function ManagerReviewForm({department,checklists,existing,onClose,onSave
  const spec=tree?sourceSpec(tree.checklist.source_spec):null;
  const outdated=!!(review&&tree&&review.checklist_version!==tree.checklist.version);
  const score=sourceScore(tree,answers);
- const [history,setHistory]=useState<QualityReviewRow[]>([]);
- const [namesReady,setNamesReady]=useState(false);
- const [namesError,setNamesError]=useState(false);
+ const [history,setHistory]=useState<QualityEmployeeHistoryRow[]>([]);
+ const [namesState,setNamesState]=useState<"loading"|"ready"|"error">("loading");
+ const namesReady = namesState === "ready";
+ const namesError = namesState === "error";
  const [namesRetry,setNamesRetry]=useState(0);
  const [newName,setNewName]=useState("");
- useEffect(()=>{let cancelled=false;async function load(){try{const rows:QualityReviewRow[]=[];for(let offset=0;;){const page=await listReviews({department},200,offset);if(cancelled)return;rows.push(...page.rows);offset+=page.rows.length;if(!page.rows.length||offset>=page.total)break;}setHistory(rows);setNamesReady(true);setNamesError(false);}catch{if(!cancelled)setNamesError(true);}}void load();return()=>{cancelled=true;};},[department,namesRetry]);
+ useEffect(() => {
+  const request = new AbortController();
+  void listQualityEmployeeHistory(department, request.signal).then(rows => {
+   if (request.signal.aborted) return;
+   setHistory(rows);
+   setNamesState("ready");
+  }).catch(() => {
+   if (!request.signal.aborted) setNamesState("error");
+  });
+  return () => request.abort();
+ }, [department, namesRetry]);
  const employeeOptions=useMemo(()=>{const map=new Map<string,string>();for(const name of [...history.map(r=>r.employee_name),...activeListOptions(listOptions,coordinator?"coordinator":"manager").map(o=>o.value)]){const key=employeeKey(name);if(key&&!map.has(key))map.set(key,name);}return [...map.values()].sort((a,b)=>a.localeCompare(b,"ru"));},[history,listOptions,coordinator]);
  const projectNames=useMemo(()=>new Set(history.filter(r=>r.project===project).map(r=>employeeKey(r.employee_name))),[history,project]);
  useEffect(()=>{if(!selectedId)return;let cancelled=false;async function load(){try{const loaded=await getChecklistTree(selectedId);if(!cancelled)setTreeState({id:selectedId,tree:loaded,error:""});}catch{if(!cancelled)setTreeState({id:selectedId,tree:null,error:"Не удалось загрузить шаблон"});}}void load();return()=>{cancelled=true;};},[selectedId,retry]);
@@ -59,7 +70,7 @@ export function ManagerReviewForm({department,checklists,existing,onClose,onSave
   if(outdated){setError("Шаблон изменился после сохранения проверки. Прежняя оценка защищена от пересчёта.");return;}
   if(!tree||!spec||tree.checklist.archived_at){setError("Выберите действующий шаблон проекта.");return;}
   if(!number.trim()||!date||!reviewer.trim()||!employee.trim()){setError("Заполните номер, дату, проверяющего и проверяемого сотрудника.");return;}
-  if(!namesReady){setError("Дождитесь загрузки списка сотрудников.");return;}
+  if(!namesReady){setError(namesError?"Повторите загрузку списка сотрудников.":"Дождитесь загрузки списка сотрудников.");return;}
   const canonical=employeeOptions.find(n=>employeeKey(n)===employeeKey(employee));
   if(!canonical&&newName!==employee.trim()){setError("Выберите сотрудника из списка или подтвердите добавление нового.");return;}
   if(status==="completed"&&(score.unanswered||!evidenceLinks(details.evidence).length)){setError("Ответьте на все пункты и укажите ссылку на звонок или переписку.");return;}
@@ -81,7 +92,7 @@ export function ManagerReviewForm({department,checklists,existing,onClose,onSave
    <label className={primitives.field}><span>Шаблон / направление</span><select value={selectedId} disabled={!!review||!project} onChange={e=>selectTemplate(e.target.value)}><option value="">Выберите шаблон</option>{projectTemplates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}{review&&!projectTemplates.some(t=>t.id===selectedId)&&<option value={selectedId}>{details.template_title??"Сохранённый шаблон"}</option>}</select></label>
    {coordinator&&<label className={primitives.field}><span>Город</span><input value={city} onChange={e=>{setCity(e.target.value);setDirty(true);}}/></label>}
    <label className={primitives.field}><span>Проверяющий</span><input value={reviewer} maxLength={200} onChange={e=>{setReviewer(e.target.value);setDirty(true);}}/></label>
-   <label className={primitives.field}><span>{coordinator?"Проверяемый координатор":"Проверяемый менеджер"}</span><EmployeePicker value={employee} options={employeeOptions} preferred={projectNames} ready={namesReady} onChange={v=>{setEmployee(v);setNewName("");setDirty(true);}} onAdd={v=>{setEmployee(v);setNewName(v);setDirty(true);}}/>{namesError&&<Button size="sm" onClick={()=>setNamesRetry(n=>n+1)}>Повторить загрузку сотрудников</Button>}</label>
+   <label className={primitives.field}><span>{coordinator?"Проверяемый координатор":"Проверяемый менеджер"}</span><EmployeePicker value={employee} options={employeeOptions} preferred={projectNames} status={namesState} onChange={v=>{setEmployee(v);setNewName("");setDirty(true);}} onAdd={v=>{setEmployee(v);setNewName(v);setDirty(true);}}/>{namesError&&<Button size="sm" onClick={()=>{setNamesState("loading");setNamesRetry(n=>n+1);}}>Повторить загрузку сотрудников</Button>}</label>
   </div>
   {project&&!projectTemplates.length&&!review&&<div className={primitives.banner}>Для этого проекта нет шаблона в предоставленном исходнике. Чужой чек-лист не подставляется.</div>}
   {selectedId&&!tree&&<div className={primitives.banner}>{treeError||"Загрузка шаблона…"} {treeError&&<Button size="sm" onClick={()=>{setTreeState(null);setRetry(n=>n+1);}}>Повторить</Button>}</div>}

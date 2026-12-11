@@ -279,6 +279,27 @@ export async function listReviewMetrics(
   }
 }
 
+export type QualityEmployeeHistoryRow = Pick<QualityReviewRow, "employee_name" | "project">;
+
+/** Только данные для подсказок ФИО, в порядке от новых проверок к старым. */
+export async function listQualityEmployeeHistory(
+  department: QualityDepartment,
+  signal: AbortSignal,
+): Promise<QualityEmployeeHistoryRow[]> {
+  const rows: QualityEmployeeHistoryRow[] = [];
+  const pageSize = 200;
+  for (let offset = 0;;) {
+    const { data, error, count } = await reviewQuery({ department }, "employee_name,project")
+      .range(offset, offset + pageSize - 1)
+      .abortSignal(signal);
+    if (error) throw toError(error);
+    const page = (data ?? []) as unknown as QualityEmployeeHistoryRow[];
+    rows.push(...page);
+    offset += page.length;
+    if (page.length === 0 || (count !== null && offset >= count)) return rows;
+  }
+}
+
 export type QualityCriterionAnswer = Pick<QualityScoreRow,
   "review_id" | "item_id" | "item_title" | "group_id" | "group_title" | "value"
 >;

@@ -1,10 +1,34 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "./client";
-import { listCriterionAnswers, type QualityCriterionAnswer } from "./qualityRepo";
+import { listCriterionAnswers, listQualityEmployeeHistory, type QualityCriterionAnswer } from "./qualityRepo";
 
 vi.mock("./client", () => ({ createClient: vi.fn() }));
 
 afterEach(() => vi.resetAllMocks());
+
+it("загружает только ФИО и проект из всех страниц активных проверок отдела", async () => {
+  const first = Array.from({ length: 200 }, (_, index) => ({ employee_name: "Сотрудник " + index, project: "А" }));
+  const last = { employee_name: "Сотрудник 200", project: "Б" };
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(),
+    abortSignal: vi.fn()
+      .mockResolvedValueOnce({ data: first, count: 201, error: null })
+      .mockResolvedValueOnce({ data: [last], count: 201, error: null }),
+  };
+  vi.mocked(createClient).mockReturnValue({ from: vi.fn().mockReturnValue(query) } as unknown as ReturnType<typeof createClient>);
+  const { signal } = new AbortController();
+
+  await expect(listQualityEmployeeHistory("coordinator", signal)).resolves.toEqual([...first, last]);
+  expect(query.select).toHaveBeenCalledWith("employee_name,project", { count: "exact" });
+  expect(query.eq).toHaveBeenCalledWith("department", "coordinator");
+  expect(query.is).toHaveBeenCalledWith("archived_at", null);
+  expect(query.range.mock.calls).toEqual([[0, 199], [200, 399]]);
+  expect(query.abortSignal).toHaveBeenCalledWith(signal);
+});
 
 describe("listCriterionAnswers", () => {
   it("загружает все страницы пакета и оставшиеся проверки без повторов", async () => {
