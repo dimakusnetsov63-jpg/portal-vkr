@@ -58,7 +58,14 @@ export type QualityItemUpdate = ItemsTable["Update"];
 
 export type QualityReviewRow = Omit<ReviewsTable["Row"], "group_scores"> & {
   group_scores: QualityGroupScores;
+  /** Может отсутствовать до применения миграции справочника. */
+  quality_employee_id?: string | null;
 };
+
+export type QualityReviewMetricsRow = Pick<QualityReviewRow,
+  "employee_name" | "quality_employee_id" | "city" | "reviewer_name" |
+  "status" | "total_score" | "is_case" | "has_critical"
+>;
 
 export type QualityScoreRow = ScoresTable["Row"];
 
@@ -91,6 +98,8 @@ export interface QualityReviewFilters {
   department?: QualityDepartment;
   project?: string;
   employeeName?: string;
+  city?: string;
+  reviewer?: string;
   kind?: QualityKind;
   status?: QualityReviewStatus;
   dateFrom?: string;

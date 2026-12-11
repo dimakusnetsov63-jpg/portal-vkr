@@ -48,7 +48,7 @@ export function BlockBars({
 
       <div className={styles.chartRows}>
         {rows.map((bar) => (
-          <div key={bar.label} className={styles.chartRow}>
+          <div key={bar.id ?? bar.label} className={styles.chartRow}>
             <span className={styles.chartLabel} title={bar.label}>
               {bar.label}
               {bar.note && <span className={styles.groupNote}>{bar.note}</span>}

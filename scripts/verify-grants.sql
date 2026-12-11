@@ -28,6 +28,8 @@ declare
     -- позволила бы прислать любой total_score мимо баллов (ADR-006).
     'quality_reviews',         'SELECT',
     'quality_review_scores',   'SELECT',
+    -- Справочник обслуживает триггер сохранения проверки.
+    'quality_employees',       '',
     'addresses',               'INSERT,SELECT,UPDATE',
     'candidates',              'INSERT,SELECT,UPDATE',
     'candidate_list_options',  'INSERT,SELECT,UPDATE',
@@ -50,6 +52,9 @@ declare
     'vacancy_attachments',     'DELETE,INSERT,SELECT,UPDATE',
     'vacancy_fields',          'DELETE,INSERT,SELECT,UPDATE',
     'vacancy_sections',        'DELETE,INSERT,SELECT,UPDATE'
+  );
+  v_service_minimum constant jsonb := jsonb_build_object(
+    'quality_employees', 'INSERT,SELECT,UPDATE'
   );
   v_problem text;
   v_problems text[] := array[]::text[];
@@ -103,35 +108,28 @@ begin
     v_problems := array_append(v_problems, v_problem);
   end loop;
 
-  -- 4. service_role: нужный минимум есть на всех 21 таблице.
+  -- 4. service_role: обязательный набор прав для каждой таблицы.
   for v_problem in
-    select format('service_role на %s: не хватает [%s]', c.relname,
-                  array_to_string(array(
-                    select p from unnest(array['SELECT','INSERT','UPDATE','DELETE']) p
-                    where not exists (
-                      select 1 from aclexplode(c.relacl) x
-                      join pg_roles r on r.oid = x.grantee
-                      where r.rolname = 'service_role' and x.privilege_type = p
-                    )
-                  ), ', '))
+    select format('service_role на %s: не хватает [%s]', c.relname, required.missing)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r'
-      and exists (
-        select 1 from unnest(array['SELECT','INSERT','UPDATE','DELETE']) p
-        where not exists (
-          select 1 from aclexplode(c.relacl) x
-          join pg_roles r on r.oid = x.grantee
-          where r.rolname = 'service_role' and x.privilege_type = p
-        )
+    cross join lateral (
+      select string_agg(privilege, ', ' order by privilege) as missing
+      from unnest(string_to_array(coalesce(v_service_minimum ->> c.relname, 'DELETE,INSERT,SELECT,UPDATE'), ',')) as privilege
+      where not exists (
+        select 1 from aclexplode(c.relacl) x
+        join pg_roles r on r.oid = x.grantee
+        where r.rolname = 'service_role' and x.privilege_type = privilege
       )
+    ) required
+    where n.nspname = 'public' and c.relkind = 'r'
+      and required.missing is not null
   loop
     v_problems := array_append(v_problems, v_problem);
   end loop;
 
-  -- 5. Ожидаемый список покрывает все таблицы, которым положены права.
-  --    Новая таблица данных без строки в v_expected — это забытый грант,
-  --    то есть ровно та ошибка, ради которой проверка и написана.
+  -- 5. Для каждой таблицы данных доступ authenticated задаётся явно,
+  --    включая таблицы без доступа для этой роли.
   select count(*) into v_count
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
@@ -142,7 +140,7 @@ begin
   if v_count > 0 then
     v_problems := array_append(
       v_problems,
-      format('таблиц данных вне ожидаемого списка: %s — добавьте GRANT в миграцию и строку в этот скрипт', v_count)
+      format('таблиц данных вне ожидаемого списка: %s — задайте права в миграции и опишите их в этом скрипте', v_count)
     );
   end if;
 

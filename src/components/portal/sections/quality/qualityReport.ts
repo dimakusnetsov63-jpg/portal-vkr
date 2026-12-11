@@ -1,4 +1,4 @@
-import type { QualityReportRow } from "@/lib/supabase/quality.types";
+import type { QualityReportRow, QualityReviewMetricsRow, QualityReviewRow, QualityScoreRow } from "@/lib/supabase/quality.types";
 
 /**
  * Свод строк отчёта в показатели над реестром.
@@ -19,7 +19,7 @@ import type { QualityReportRow } from "@/lib/supabase/quality.types";
  */
 
 export interface QualitySummary {
-  /** Все завершённые проверки за период. */
+  /** Проверки, попавшие в выборку. */
   reviews: number;
   /** Сколько из них дали числовой итог — знаменатель среднего. */
   scored: number;
@@ -67,6 +67,55 @@ export function summarizeReport(rows: QualityReportRow[]): QualitySummary {
     scored,
     employees: employees.size,
     average: scored === 0 ? null : round2(weighted / scored),
+    cases,
+    critical,
+  };
+}
+
+export function reviewEmployeeKey(row: Pick<QualityReviewMetricsRow, "quality_employee_id" | "employee_name">): string {
+  return row.quality_employee_id ? "id:" + row.quality_employee_id : "name:" + row.employee_name;
+}
+
+/** Последнее сохранённое название среди оценённых блоков выбранного периода. */
+export function blockSnapshotTitles(
+  reviews: Pick<QualityReviewRow, "id" | "group_scores">[],
+  answers: Pick<QualityScoreRow, "review_id" | "group_id" | "group_title">[],
+): Map<string, string> {
+  // Реестр уже отсортирован от новых проверок к старым.
+  const reviewOrder = new Map(reviews.map((row, index) => [row.id, index]));
+  const selected = new Map<string, { index: number; title: string }>();
+  for (const answer of answers) {
+    const index = reviewOrder.get(answer.review_id);
+    if (index === undefined || !Number.isFinite(reviews[index].group_scores?.[answer.group_id])) continue;
+    const title = answer.group_title.trim();
+    const previous = selected.get(answer.group_id);
+    if (title && (!previous || index < previous.index)) {
+      selected.set(answer.group_id, { index, title });
+    }
+  }
+  return new Map([...selected].map(([id, { title }]) => [id, title]));
+}
+
+export function summarizeReviewMetrics(rows: QualityReviewMetricsRow[]): QualitySummary {
+  const employees = new Set<string>();
+  let scored = 0;
+  let total = 0;
+  let cases = 0;
+  let critical = 0;
+  for (const row of rows) {
+    employees.add(reviewEmployeeKey(row));
+    if (row.is_case) cases++;
+    if (row.status !== "completed") continue;
+    if (row.has_critical) critical++;
+    if (row.total_score === null) continue;
+    scored++;
+    total += Number(row.total_score);
+  }
+  return {
+    reviews: rows.length,
+    scored,
+    employees: employees.size,
+    average: scored ? round2(total / scored) : null,
     cases,
     critical,
   };

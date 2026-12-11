@@ -27,6 +27,8 @@ export interface QualityFilterState {
   project: string;
   kind: QualityKind | "";
   search: string;
+  city: string;
+  reviewer: string;
 }
 
 /**
@@ -136,6 +138,8 @@ export function defaultFilterState(department: QualityDepartment = "recruiter"):
     project: "",
     kind: "",
     search: "",
+    city: "",
+    reviewer: "",
   };
 }
 
@@ -148,7 +152,7 @@ export function defaultFilterState(department: QualityDepartment = "recruiter"):
  * «Архив» — только убранные из работы.
  */
 export function buildReviewFilters(state: QualityFilterState): QualityReviewFilters {
-  return {
+  const filters: QualityReviewFilters = {
     department: state.department,
     dateFrom: state.dateFrom || undefined,
     dateTo: state.dateTo || undefined,
@@ -158,4 +162,10 @@ export function buildReviewFilters(state: QualityFilterState): QualityReviewFilt
     onlyCases: state.tab === "cases" || undefined,
     showArchived: state.tab === "archived" || undefined,
   };
+  if (state.department !== "recruiter") {
+    filters.city = state.city || undefined;
+    filters.reviewer = state.reviewer || undefined;
+    filters.status = state.tab === "summary" ? "completed" : undefined;
+  }
+  return filters;
 }

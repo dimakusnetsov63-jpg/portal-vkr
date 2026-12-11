@@ -690,4 +690,5 @@
 .periodTabs button{flex:0 0 auto;white-space:nowrap}
 .registryToolbar{flex-wrap:wrap;gap:12px;min-width:0}
 .registrySearch{min-width:min(240px,100%);max-width:100%}
-@media(max-width:640px){.periodRow{padding:12px 12px 4px}.registryToolbar>*{max-width:100%}.registrySearch{flex:1 1 100%}}
+.registryFacets{padding:0 24px 12px}
+@media(max-width:640px){.periodRow{padding:12px 12px 4px}.registryToolbar>*{max-width:100%}.registrySearch{flex:1 1 100%}.registryFacets{padding:0 12px 12px}}

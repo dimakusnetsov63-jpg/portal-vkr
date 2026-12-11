@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
-import type { QualityReportRow } from "@/lib/supabase/quality.types";
-import { summarizeReport } from "./qualityReport";
+import type { QualityReportRow, QualityReviewMetricsRow } from "@/lib/supabase/quality.types";
+import { blockSnapshotTitles, reviewEmployeeKey, summarizeReport, summarizeReviewMetrics } from "./qualityReport";
+
+describe("названия блоков в исторической сводке", () => {
+  it("берёт название из последней оценённой проверки независимо от порядка ответов", () => {
+    const reviews = [
+      { id: "newest", group_scores: { group: null } },
+      { id: "new", group_scores: { group: 0 } },
+      { id: "old", group_scores: { group: 50 } },
+    ];
+    const answers = [
+      { review_id: "old", group_id: "group", group_title: "Прежнее название" },
+      { review_id: "newest", group_id: "group", group_title: "Без оценки" },
+      { review_id: "new", group_id: "group", group_title: "Новое название" },
+    ];
+    expect(blockSnapshotTitles(reviews, answers).get("group")).toBe("Новое название");
+    expect(blockSnapshotTitles(reviews.slice(2), answers).get("group")).toBe("Прежнее название");
+  });
+});
 
 function row(overrides: Partial<QualityReportRow> = {}): QualityReportRow {
   return {
@@ -119,5 +136,35 @@ describe("summarizeReport — показатели над реестром", () 
     expect(summary.scored).toBe(2);
     expect(summary.cases).toBe(1);
     expect(summary.average).toBe(75.5);
+  });
+});
+
+describe("показатели менеджеров и координаторов", () => {
+  const completed: QualityReviewMetricsRow = {
+    city: null, reviewer_name: "Проверяющий", status: "completed", total_score: 80,
+    is_case: false, has_critical: false, employee_name: "Иванова Анна", quality_employee_id: "one",
+  };
+
+  it("связывает варианты ФИО одного сотрудника и разделяет людей с одинаковыми ФИО", () => {
+    const renamed = { ...completed, employee_name: "Петрова Анна", total_score: 0 };
+    const namesake = { ...completed, quality_employee_id: "two", total_score: null };
+    expect(reviewEmployeeKey(renamed)).toBe(reviewEmployeeKey(completed));
+    expect(reviewEmployeeKey(namesake)).not.toBe(reviewEmployeeKey(completed));
+    expect(summarizeReviewMetrics([completed, renamed, namesake])).toMatchObject({
+      reviews: 3, employees: 2, scored: 2, average: 40,
+    });
+  });
+
+  it("до применения справочника группирует записи без ID по имени", () => {
+    const old = { ...completed, quality_employee_id: undefined };
+    expect(summarizeReviewMetrics([old, { ...old, quality_employee_id: null }]).employees).toBe(1);
+    expect(reviewEmployeeKey(old)).not.toBe(reviewEmployeeKey(completed));
+  });
+
+  it("черновики входят в количество строк, но не влияют на средний балл", () => {
+    const draft = { ...completed, status: "draft", total_score: 100, has_critical: true };
+    expect(summarizeReviewMetrics([completed, draft])).toEqual({
+      reviews: 2, employees: 1, scored: 1, average: 80, cases: 0, critical: 0,
+    });
   });
 });

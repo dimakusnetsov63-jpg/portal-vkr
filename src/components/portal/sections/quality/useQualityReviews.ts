@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listReviews, loadReport } from "@/lib/supabase/qualityRepo";
-import type { QualityDepartment, QualityReportRow, QualityReviewRow } from "@/lib/supabase/quality.types";
+import { listReviewMetrics, listReviews, loadReport } from "@/lib/supabase/qualityRepo";
+import type { QualityDepartment, QualityReportRow, QualityReviewMetricsRow, QualityReviewRow } from "@/lib/supabase/quality.types";
 import {
   buildReviewFilters,
   defaultFilterState,
@@ -10,7 +10,7 @@ import {
   todayIso,
   type QualityFilterState,
 } from "./qualityFilters";
-import { summarizeReport, type QualitySummary } from "./qualityReport";
+import { summarizeReport, summarizeReviewMetrics, type QualitySummary } from "./qualityReport";
 
 /**
  * Состояние реестра проверок: фильтры, страница, две загрузки.
@@ -57,9 +57,13 @@ export interface QualityReviewsState {
   revision: number;
   summary: QualitySummary;
   summaryLoading: boolean;
+  summaryFailed: boolean;
+  cities: string[];
+  reviewers: string[];
 }
 
 export function useQualityReviews(department: QualityDepartment = "recruiter"): QualityReviewsState {
+  const modern = department !== "recruiter";
   const [filters, setFilters] = useState<QualityFilterState>(()=>defaultFilterState(department));
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -78,7 +82,9 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
   const [failed, setFailed] = useState(false);
 
   const [report, setReport] = useState<QualityReportRow[]>([]);
+  const [metrics, setMetrics] = useState<QualityReviewMetricsRow[]>([]);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryFailed, setSummaryFailed] = useState(false);
 
   /**
    * Любая правка фильтра возвращает на первую страницу: иначе «страница 4»
@@ -106,13 +112,18 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
   }, []);
 
   const resetFilters = useCallback(() => {
-    setFilters(defaultFilterState(department));
+    setFilters(current => {
+      const defaults = defaultFilterState(department);
+      return modern ? { ...defaults, tab: current.tab } : defaults;
+    });
     setPage(0);
-  }, [department]);
+  }, [department, modern]);
 
   const query = useMemo(() => buildReviewFilters(filters), [filters]);
+  const loadRegistry = !modern || (filters.tab !== "summary" && filters.tab !== "checklists");
 
   const loadPage = useCallback(() => {
+    if (!loadRegistry) return;
     let cancelled = false;
     setLoading(true);
     setFailed(false);
@@ -134,7 +145,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     return () => {
       cancelled = true;
     };
-  }, [query, page, revision]);
+  }, [query, page, revision, loadRegistry]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- начальная загрузка и перезагрузка по фильтрам
@@ -148,6 +159,7 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
    * периода и фильтров.
    */
   useEffect(() => {
+    if (modern) return;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- загрузка агрегата за период
     setSummaryLoading(true);
@@ -166,9 +178,43 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     return () => {
       cancelled = true;
     };
-  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind, department, revision]);
+  }, [filters.dateFrom, filters.dateTo, filters.project, filters.kind, department, revision, modern]);
 
-  const summary = useMemo(() => summarizeReport(report), [report]);
+  const { dateFrom, dateTo, project, kind, search, onlyCases, showArchived, status } = query;
+  const loadMetrics = modern && filters.tab !== "checklists";
+  useEffect(() => {
+    if (!loadMetrics) return;
+    const request = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- начало загрузки для новых фильтров
+    setSummaryLoading(true);
+    setSummaryFailed(false);
+    listReviewMetrics({ department, dateFrom, dateTo, project, kind, search, onlyCases, showArchived, status }, request.signal)
+      .then(result => { if (!request.signal.aborted) setMetrics(result); })
+      .catch(() => {
+        if (request.signal.aborted) return;
+        setMetrics([]);
+        setSummaryFailed(true);
+      })
+      .finally(() => { if (!request.signal.aborted) setSummaryLoading(false); });
+    return () => request.abort();
+  }, [loadMetrics, department, dateFrom, dateTo, project, kind, search, onlyCases, showArchived, status, revision]);
+
+  const summary = useMemo(() => {
+    if (!modern) return summarizeReport(report);
+    return summarizeReviewMetrics(metrics.filter(row =>
+      (!query.city || row.city === query.city) && (!query.reviewer || row.reviewer_name === query.reviewer)));
+  }, [modern, report, metrics, query.city, query.reviewer]);
+
+  const cities = useMemo(() => {
+    const values = metrics.flatMap(row => row.city ? [row.city] : []);
+    if (filters.city) values.push(filters.city);
+    return [...new Set(values)].sort((a, b) => a.localeCompare(b, "ru"));
+  }, [metrics, filters.city]);
+  const reviewers = useMemo(() => {
+    const values = metrics.map(row => row.reviewer_name);
+    if (filters.reviewer) values.push(filters.reviewer);
+    return [...new Set(values)].sort((a, b) => a.localeCompare(b, "ru"));
+  }, [metrics, filters.reviewer]);
 
   return {
     filters,
@@ -186,6 +232,9 @@ export function useQualityReviews(department: QualityDepartment = "recruiter"): 
     revision,
     summary,
     summaryLoading,
+    summaryFailed,
+    cities,
+    reviewers,
   };
 }
 
