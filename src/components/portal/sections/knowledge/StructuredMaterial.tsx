@@ -2,7 +2,7 @@
 import {useMemo,useState} from "react";
 import {Button} from "@/components/portal/ui/Button";
 import {Icon} from "@/components/portal/ui/Icon";
-import type {Material} from "./knowledgeModel";
+import {paragraphs, type Material} from "./knowledgeModel";
 import {CATEGORY_DETAILS,lineKind,sectionMatches,structuredSections,type ReadingSection} from "./structuredMaterial";
 import styles from "./StructuredMaterial.module.css";
 
@@ -10,13 +10,18 @@ function LinkedText({text}:{text:string}){
  const parts=text.split(/(https:\/\/[^\s<>"']+)/g);
  return <>{parts.map((p,i)=>p.startsWith("https://")?<a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a>:p)}</>;
 }
+function MaterialLine({line}:{line:string}){
+ const image=line.match(/^!\[([^\]]*)\]\((https?:\/\/[^)]+)\)$/u);
+ if(image) return <figure className={styles.materialImage}><img src={image[2]} alt={image[1]||"Изображение"} loading="lazy" /></figure>;
+ return <LinkedText text={line}/>;
+}
 function SectionCard({section,index,message,onCopy}:{section:ReadingSection;index:number;message:boolean;onCopy:(text:string)=>Promise<void>}){
  const [draft,setDraft]=useState<string|null>(null);
  const text=section.lines.join("\n");
  return <section className={styles.section} aria-label={section.title}>
   <header className={styles.sectionHead}><span className={styles.index}>{String(index+1).padStart(2,"0")}</span><div><h3>{section.title}</h3><span>{section.lines.length} фрагм.</span></div></header>
   {draft!==null?<div className={styles.edit}><label>Рабочая копия сообщения<textarea rows={Math.min(14,Math.max(4,section.lines.length))} value={draft} onChange={e=>setDraft(e.target.value)}/></label><p>Проверьте имена, суммы, адреса и даты перед отправкой. Исходный материал не изменяется.</p></div>:<div className={styles.content}>
-  {section.lines.map((line,i)=>{const kind=lineKind(line);return kind==="link"?<a key={i} className={styles.fileLink} href={line} target="_blank" rel="noopener noreferrer"><Icon name="file" size={16}/> Открыть файл / источник <span>↗</span></a>:<div className={styles[kind]} key={i}><LinkedText text={line}/></div>})}
+  {section.lines.map((line,i)=>{const kind=lineKind(line);return kind==="link"?<a key={i} className={styles.fileLink} href={line} target="_blank" rel="noopener noreferrer"><Icon name="file" size={16}/> Открыть файл / источник <span>↗</span></a>:<div className={styles[kind]} key={i}><MaterialLine line={line}/></div>})}
   {!section.lines.length&&<p className={styles.muted}>Заголовок из исходного материала.</p>}
   </div>}
   <footer className={styles.footer}>
@@ -35,7 +40,7 @@ export function StructuredMaterial({material,onCopy}:{material:Material;onCopy:(
  return <div className={styles.reader}>
  <div className={styles.overview}><div><span className={styles.kicker}>{details?.part??"Содержание"}</span><h3>{sections.length} разделов</h3><p>{details?.intro??"Материал"} · поиск и копирование</p></div>
  <div className={styles.tabs}><button type="button" aria-pressed={mode==="structured"} className={mode==="structured"?styles.active:""} onClick={()=>setMode("structured")}>По разделам</button><button type="button" aria-pressed={mode==="original"} className={mode==="original"?styles.active:""} onClick={()=>setMode("original")}>Оригинал</button></div></div>
- {mode==="original"?<div className={styles.original}><LinkedText text={material.body.replace(/\r\n?/g,"\n").replace(/\u000b/g,"\n")}/></div>:<>
+ {mode==="original"?<div className={styles.original}>{paragraphs(material.body).map((line,i)=><MaterialLine key={i} line={line}/>)}</div>:<>
  <label className={styles.search}><Icon name="search" size={18}/><input aria-label="Поиск по содержанию" placeholder="Найти тему, условие или фразу…" value={query} onChange={e=>{setQuery(e.target.value);setSelected(null);}}/></label>
  {sections.length>1&&<div className={styles.navigation}><div className={styles.navHead}><strong>Быстрый переход</strong><span>{visible.length} / {sections.length}</span></div><div className={styles.navItems}><button type="button" aria-pressed={selected===null} className={selected===null?styles.active:""} onClick={()=>{setSelected(null);setQuery("");}}>Все разделы</button>{sections.map((s,i)=>sectionMatches(s,query)&&<button type="button" key={i} aria-pressed={selected===i} className={selected===i?styles.active:""} onClick={()=>setSelected(selected===i?null:i)}>{i+1}. {s.title}</button>)}</div></div>}
  {material.category==="messages"&&<p className={styles.notice}>Это исходные шаблоны, а не проверенные текущие предложения. Перед копированием откройте рабочую копию и уточните данные и условия.</p>}
