@@ -280,8 +280,24 @@ export async function listReviewMetrics(
 }
 
 export type QualityCriterionAnswer = Pick<QualityScoreRow,
-  "review_id" | "item_id" | "item_title" | "group_title" | "value"
+  "review_id" | "item_id" | "item_title" | "group_id" | "group_title" | "value"
 >;
+
+/** Имена блоков для старых записей, в которых имя не было сохранено. */
+export async function listQualityGroupTitles(ids: string[], signal: AbortSignal): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  const batchSize = 40;
+  const supabase = createClient();
+  for (let offset = 0; offset < ids.length; offset += batchSize) {
+    const { data, error } = await supabase.from("quality_checklist_groups")
+      .select("id,title")
+      .in("id", ids.slice(offset, offset + batchSize))
+      .abortSignal(signal);
+    if (error) throw toError(error);
+    for (const row of data ?? []) titles.set(row.id, row.title);
+  }
+  return titles;
+}
 
 /** Только фактические ответы выбранных проверок, с обычной проверкой RLS. */
 export async function listCriterionAnswers(
@@ -298,7 +314,7 @@ export async function listCriterionAnswers(
     const batch = ids.slice(start, start + batchSize);
     for (let offset = 0;;) {
       const { data, count, error } = await supabase.from("quality_review_scores")
-        .select("review_id,item_id,item_title,group_title,value", { count: "exact" })
+        .select("review_id,item_id,item_title,group_id,group_title,value", { count: "exact" })
         .in("review_id", batch)
         .eq("is_na", false)
         .in("value", [0, 1, 2])

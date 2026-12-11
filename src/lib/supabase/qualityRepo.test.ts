@@ -12,6 +12,7 @@ describe("listCriterionAnswers", () => {
       review_id: "review-0",
       item_id: String(id),
       item_title: "Вопрос",
+      group_id: "group-0",
       group_title: "Блок",
       value: 0,
     });

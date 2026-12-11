@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 import type { QualityReportRow, QualityReviewMetricsRow } from "@/lib/supabase/quality.types";
-import { reviewEmployeeKey, summarizeReport, summarizeReviewMetrics } from "./qualityReport";
+import { blockSnapshotTitles, reviewEmployeeKey, summarizeReport, summarizeReviewMetrics } from "./qualityReport";
+
+describe("названия блоков в исторической сводке", () => {
+  it("берёт название из последней оценённой проверки независимо от порядка ответов", () => {
+    const reviews = [
+      { id: "newest", group_scores: { group: null } },
+      { id: "new", group_scores: { group: 0 } },
+      { id: "old", group_scores: { group: 50 } },
+    ];
+    const answers = [
+      { review_id: "old", group_id: "group", group_title: "Прежнее название" },
+      { review_id: "newest", group_id: "group", group_title: "Без оценки" },
+      { review_id: "new", group_id: "group", group_title: "Новое название" },
+    ];
+    expect(blockSnapshotTitles(reviews, answers).get("group")).toBe("Новое название");
+    expect(blockSnapshotTitles(reviews.slice(2), answers).get("group")).toBe("Прежнее название");
+  });
+});
 
 function row(overrides: Partial<QualityReportRow> = {}): QualityReportRow {
   return {
