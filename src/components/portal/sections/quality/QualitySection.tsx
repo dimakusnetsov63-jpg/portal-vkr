@@ -22,6 +22,7 @@ import { SummaryPanel } from "./SummaryPanel";
 import { DEPARTMENT_LABELS, kindLabels, QUALITY_KINDS, formatPercent } from "./qualityOptions";
 import { activePreset, PERIOD_PRESETS, type QualityTab } from "./qualityFilters";
 import { useQualityReviews } from "./useQualityReviews";
+import { exportQualityXlsx } from "./qualityExport";
 
 /**
  * Раздел «Контроль качества» — оркестратор.
@@ -70,6 +71,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<QualityReviewWithScores | null>(null);
   const [openReviewId, setOpenReviewId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const projectOptions = useMemo(
     () => activeListOptions(listOptions, "project").map((option) => option.value),
@@ -88,6 +90,17 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
   function openNewReview() {
     setEditing(null);
     setFormOpen(true);
+  }
+
+  async function downloadExcel() {
+    if (!filters.dateFrom || !filters.dateTo) { pushToast("Укажите начало и конец периода", "error"); return; }
+    setExporting(true);
+    try {
+      await exportQualityXlsx(filters.dateFrom, filters.dateTo);
+      pushToast("Excel-выгрузка готова");
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : "Не удалось сформировать Excel", "error");
+    } finally { setExporting(false); }
   }
 
   useEffect(() => {
@@ -229,6 +242,10 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
 
           <Button variant="ghost" size="sm" onClick={registry.resetFilters}>
             Сбросить
+          </Button>
+          <Button variant="ghost" size="sm" onClick={downloadExcel} disabled={exporting}>
+            <Icon name="download" size={14} />
+            {exporting ? "Формируем Excel…" : "Скачать Excel"}
           </Button>
           <div className={primitives.spacer} />
           {editable && (

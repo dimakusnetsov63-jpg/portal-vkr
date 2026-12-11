@@ -401,21 +401,10 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const activeBlock=blockIds.includes(block)?block:blockRows[0]?.id;
   const blockTitle = (id: string) =>
     (detailKey === detailScope ? blockNames.get(id) : undefined) ?? ("Блок " + (blockIds.indexOf(id) + 1));
-  function exportCsv(){
-    const cell = (value: unknown) => {
-      const text = String(value ?? "");
-      const safe = /^(?:[\t\r\n]|\s*[=+@-])/.test(text) ? "'" + text : text;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    };
-    const data=[["Дата","Сотрудник","Проект","Город","Проверяющий","Балл"],...filtered.map(r=>[r.review_date,r.employee_name,r.project,r.city,r.reviewer_name,r.total_score])];
-    const csv = "\uFEFF" + data.map(row => row.map(cell).join(";")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a=document.createElement("a");a.href=url;a.download=`${department}-quality.csv`;a.click();URL.revokeObjectURL(url);
-  }
   if(loading)return <SkeletonRows rows={8}/>;
   if(failed)return <ErrorState onRetry={()=>setRefresh(v=>v+1)}/>;
   return <div className={styles.coordinatorDashboard}>
-    <div className={styles.coordinatorHeader}><h2>{manager?"Аналитика менеджеров":"Аналитика отдела реализации"}</h2><button type="button" className={styles.chartBack} onClick={exportCsv}>Скачать CSV</button></div>
+    <div className={styles.coordinatorHeader}><h2>{manager?"Аналитика менеджеров":"Аналитика отдела реализации"}</h2></div>
     <p className={styles.fieldNote}>Завершённые проверки. Нулевые оценки учитываются, отсутствующие исключаются из среднего. Исторические даты могут быть приблизительными. Разные шаблоны ограничивают сопоставимость проектов.</p>
     <div className={styles.coordinatorFilters}>
       <label>Сортировка <select value={sort} onChange={e=>setSort(e.target.value)}><option value="average">Средний балл ↓</option><option value="lowest">Средний балл ↑</option><option value="count">Количество ↓</option><option value="zero">Нулевые ↓</option><option value="name">По названию А–Я</option></select></label>
