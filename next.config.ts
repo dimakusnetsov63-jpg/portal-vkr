@@ -101,6 +101,7 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/api/contracts": ["./src/lib/contracts/templates/*.docx"] },
   async headers() {
     return [
       {

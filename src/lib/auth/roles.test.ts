@@ -24,6 +24,7 @@ describe("canAccess — минимальные права из ТЗ", () => {
       "addresses",
       "candidates",
       "vacancies",
+      "contracts",
       "rates",
       "knowledge",
       "staff",

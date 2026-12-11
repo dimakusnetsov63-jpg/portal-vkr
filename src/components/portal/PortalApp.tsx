@@ -22,6 +22,7 @@ const CandidatesSection = dynamic(() => import("@/components/portal/sections/can
 const RealCandidateDrawer = dynamic(() => import("@/components/portal/sections/candidates/RealCandidateDrawer").then(m => m.RealCandidateDrawer), { loading: () => null, ssr: false });
 const StaffSection = dynamic(() => import("@/components/portal/sections/staff/StaffSection").then(m => m.StaffSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
 const KnowledgeSection = dynamic(() => import("@/components/portal/sections/knowledge/KnowledgeSection").then(m => m.KnowledgeSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
+const ContractsSection = dynamic(() => import("@/components/portal/sections/contracts/ContractsSection").then(m => m.ContractsSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
 const VacanciesSection = dynamic(() => import("@/components/portal/sections/vacancies/VacanciesSection").then(m => m.VacanciesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
 const RatesSection = dynamic(() => import("@/components/portal/sections/rates/RatesSection").then(m => m.RatesSection), { loading: () => <SkeletonRows rows={4} />, ssr: false });
 const RateDrawer = dynamic(() => import("@/components/portal/sections/rates/RateDrawer").then(m => m.RateDrawer), { loading: () => null, ssr: false });
@@ -62,6 +63,8 @@ function ActiveSection() {
       return <StaffSection />;
     case "knowledge":
       return <KnowledgeSection />;
+    case "contracts":
+      return <ContractsSection />;
     case "rates":
       return <RatesSection />;
     case "quality":

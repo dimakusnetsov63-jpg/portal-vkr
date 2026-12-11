@@ -18,6 +18,8 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.111.0",
     "@vercel/speed-insights": "^2.0.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "jszip": "^3.10.2",
     "next": "16.5.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"

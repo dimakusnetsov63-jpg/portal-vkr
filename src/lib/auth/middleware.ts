@@ -67,12 +67,9 @@ export async function guardRequest(request: NextRequest): Promise<NextResponse> 
   const { pathname, searchParams } = request.nextUrl;
   const headers = stripForgedSessionHeader(request);
 
-  // Маршруты входа/выхода/выпуска токена проверяют себя сами: middleware,
-  // редиректящий /api/auth/login на /login, сделал бы вход невозможным.
-  // Единственное, что здесь всё же проверяется централизованно — Origin на
-  // не-GET запросах (см. isTrustedOrigin), чтобы будущий новый маршрут под
-  // /api/auth/* не унаследовал login CSRF молча, без отдельного напоминания.
-  if (pathname.startsWith("/api/auth/")) {
+  // Эти API сами проверяют сессию и возвращают JSON при ошибке доступа.
+  // Для изменяющих запросов сохраняем общую проверку Origin.
+  if (pathname.startsWith("/api/auth/") || pathname === "/api/contracts") {
     if (request.method !== "GET" && !isTrustedOrigin(request.headers.get("origin"), request.headers.get("host"))) {
       return NextResponse.json({ error: "Запрос отклонён: недоверенный источник" }, { status: 403 });
     }

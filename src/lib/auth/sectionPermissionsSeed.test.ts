@@ -39,6 +39,7 @@ const MIGRATION_FILES = [
   "20260821110100_seed_okk_marketolog_permissions.sql",
   "20261208170000_knowledge_base.sql",
   "20261208174000_staff_schedule.sql",
+  "20261211180000_project_contracts.sql",
 ];
 
 /**

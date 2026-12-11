@@ -39,6 +39,8 @@ declare
     'knowledge_materials',     'INSERT,SELECT,UPDATE',
     'staff_directory',         'INSERT,SELECT,UPDATE',
     'staff_schedule_months',   'INSERT,SELECT,UPDATE',
+    -- INSERT для договоров выдан на уровне полей, без created_by и created_at.
+    'project_contracts',       'SELECT',
     -- Шаблон проверки архивируется, а не удаляется — на него ссылаются
     -- заполненные проверки; у блоков и пунктов delete есть.
     'quality_checklists',      'INSERT,SELECT,UPDATE',

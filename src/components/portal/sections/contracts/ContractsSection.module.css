@@ -1,0 +1,59 @@
+.section, .form, .fields, .field {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.toolbar, .actions, .pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  justify-content: space-between;
+}
+
+.form {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: var(--sp-5);
+  gap: var(--sp-5);
+}
+
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.field {
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.field > :is(input, select) {
+  width: 100%;
+}
+
+.actions, .pagination {
+  justify-content: flex-end;
+}
+
+.pagination {
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.input {
+  min-height: var(--control-h-md);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
