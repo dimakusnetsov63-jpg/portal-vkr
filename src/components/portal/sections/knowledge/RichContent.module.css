@@ -1,0 +1,106 @@
+.prose {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-lg);
+  line-height: 1.7;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.prose :is(p, h1, h2, h3, li, pre) {
+  white-space: pre-wrap;
+}
+.prose :is(p, h1, h2, h3, ul, ol, pre, blockquote, table, hr, img) {
+  margin: 0 0 var(--sp-3);
+}
+.prose :is(h1, h2, h3) {
+  line-height: var(--lh-tight);
+  font-weight: var(--fw-bold);
+  margin-top: var(--sp-5);
+}
+.prose h1 {
+  font-size: var(--fs-display);
+}
+.prose h2 {
+  font-size: var(--fs-3xl);
+}
+.prose h3 {
+  font-size: var(--fs-xl);
+}
+.prose :first-child {
+  margin-top: 0;
+}
+.prose p:empty {
+  min-height: 1em;
+}
+.prose :is(li, td, th) p {
+  margin: 0;
+}
+.prose ul {
+  list-style: disc;
+  padding-left: var(--sp-6);
+}
+.prose ol {
+  list-style: decimal;
+  padding-left: var(--sp-6);
+}
+.prose a {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.prose blockquote {
+  border-left: var(--sp-1) solid var(--accent);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--accent-soft);
+  border-radius: var(--radius-xs);
+}
+.prose blockquote :last-child {
+  margin-bottom: 0;
+}
+.prose mark {
+  background: var(--amber-soft);
+  color: inherit;
+}
+.prose pre,
+.prose code {
+  background: var(--surface-hover);
+  border-radius: var(--radius-xs);
+  padding: var(--sp-1);
+}
+.prose pre {
+  padding: var(--sp-3);
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+  max-height: 80vh;
+  object-fit: contain;
+  display: block;
+  margin-inline: auto;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--border);
+}
+.prose :global(.ProseMirror-selectednode) {
+  outline: 2px solid var(--accent);
+}
+.prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 18rem;
+}
+.prose :is(td, th) {
+  border: 1px solid var(--border-strong);
+  padding: var(--sp-2);
+  vertical-align: top;
+  text-align: left;
+}
+.prose th {
+  background: var(--surface-hover);
+}
+.prose :global(.selectedCell) {
+  background: var(--accent-soft);
+}
+.scroll {
+  overflow-x: auto;
+}

@@ -43,6 +43,7 @@
 | [`addresses.md`](requirements/addresses.md) | Адреса: карточка объекта, KPI, вычисляемые показатели, ограничения |
 | [`candidates.md`](requirements/candidates.md) | Кандидаты: модель, стадии, правила метрик |
 | [`vacancies.md`](requirements/vacancies.md) | Описание вакансий (статические данные) |
+| [`knowledge.md`](requirements/knowledge.md) | База знаний, редактор, разделы и корзина |
 | [`rates.md`](requirements/rates.md) | Ставки: тарифы по проекту/городу/юр. лицу/должности, доход за смену/неделю/месяц |
 | [`quality.md`](requirements/quality.md) | Контроль качества: чек-листы, шкалы, расчёт процентов, права |
 | [`quality-analytics.md`](requirements/quality-analytics.md) | Контроль качества: показатели, их источники, возможные разрезы и чего в данных нет |
