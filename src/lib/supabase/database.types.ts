@@ -57,6 +57,12 @@ export type Database = {
         Update: { id?: string; title?: string; category?: string; project?: string; project_option_id?: string | null; body?: string; source_url?: string; source_note?: string; archived?: boolean; created_at?: string; updated_at?: string }
         Relationships: [{ foreignKeyName: "knowledge_materials_project_option_id_fkey"; columns: ["project_option_id"]; isOneToOne: false; referencedRelation: "candidate_list_options"; referencedColumns: ["id"] }]
       }
+      demand_map_reports: {
+        Row: { report_id: string; project: string; gzip_base64: string }
+        Insert: { report_id: string; project: string; gzip_base64: string }
+        Update: { report_id?: string; project?: string; gzip_base64?: string }
+        Relationships: []
+      }
       address_demand_history: {
         Row: {
           address_id: string
