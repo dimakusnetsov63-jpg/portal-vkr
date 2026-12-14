@@ -75,7 +75,7 @@ export function VisibilityMatrixPanel(){
   const next=new Set(current);next.has(group)?next.delete(group):next.add(group);
   await saveScope(project,city,address_id,Array.from(next));
  }
- async function setMembers(group_code:string,user_id:string,checked:boolean){
+ async function toggleMember(group_code:string,user_id:string,checked:boolean){
   if(checked)await db.from("visibility_group_members").upsert({group_code,user_id});
   else await db.from("visibility_group_members").delete().eq("group_code",group_code).eq("user_id",user_id);
   setMembers(old=>({...old,[group_code]:checked?[...new Set([...(old[group_code]??[]),user_id])]:(old[group_code]??[]).filter(id=>id!==user_id)}));
@@ -86,13 +86,13 @@ export function VisibilityMatrixPanel(){
   <PanelBody>
    <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:12}}><input style={{flex:1}} placeholder="Поиск проекта, города или адреса" value={query} onChange={e=>setQuery(e.target.value)}/><span>{addresses.filter(matches).length} адресов</span></div>
    <div style={{overflowX:"auto"}}><table><thead><tr><th style={{textAlign:"left"}}>Проект / город</th>{groups.map(g=><th key={g.code}>{g.label}</th>)}<th>Адреса</th></tr></thead><tbody>
-    {projects.map(project=>{const cities=citiesFor(project).filter(city=>addressesFor(project,city).some(matches));if(!cities.length)return null;return <tbody key={project}>
+    {projects.map(project=>{const cities=citiesFor(project).filter(city=>addressesFor(project,city).some(matches));if(!cities.length)return null;return <>{
       <tr><th colSpan={groups.length+3} style={{textAlign:"left",background:"#f8fafc"}}><button onClick={()=>setOpenProjects(o=>({...o,[project]:!o[project]}))}>{openProjects[project]?"▾":"▸"} {project}</button></th></tr>
       {openProjects[project]&&cities.map(city=>{const cityCodes=effectiveCity(project,city);const cityAddresses=addressesFor(project,city).filter(matches);return <tr key={project+"|"+city}><th style={{textAlign:"left",paddingLeft:24}}><button onClick={()=>setOpenCities(o=>({...o,[project+"|"+city]:!o[project+"|"+city]}))}>{openCities[project+"|"+city]?"▾":"▸"} {city}</button></th>{groups.map(g=><td key={g.code}><input aria-label={city+" "+g.label} type="checkbox" checked={cityCodes.has(g.code)} onChange={()=>toggle(g.code,project,city,null)}/></td>)}<td>{cityAddresses.length}</td></tr>;})}
       {openProjects[project]&&cities.flatMap(city=>openCities[project+"|"+city]?[<tr key={project+"|"+city+"|addresses"}><td colSpan={groups.length+3} style={{padding:"4px 24px 12px"}}><div style={{fontSize:12,color:"#64748b",marginBottom:6}}>Адресные исключения · по умолчанию всем</div>{addressesFor(project,city).filter(matches).map(a=>{const explicit=codesFor(project,city,a.id);const active=rules.some(r=>r.project===project&&r.city===city&&r.address_id===a.id);const selected=active?explicit:new Set(groups.map(g=>g.code));return <div key={a.id} style={{display:"flex",gap:12,alignItems:"center",padding:"5px 0",borderTop:"1px solid #e2e8f0"}}><span style={{flex:1}}>{a.full_address}</span>{groups.map(g=><input key={g.code} aria-label={a.full_address+" "+g.label} type="checkbox" checked={selected.has(g.code)} onChange={()=>toggle(g.code,project,city,a.id)}/>)}<select value="" onChange={e=>{const t=templates.find(x=>x.label===e.target.value);if(t)saveScope(project,city,a.id,t.groups)}}><option value="">Шаблон</option>{templates.map(t=><option key={t.label}>{t.label}</option>)}</select></div>})}</td></tr>:[])}
-    </tbody>})}
+    </>})}
    </tbody></table></div>
-   <details style={{marginTop:16}}><summary>Состав групп</summary><div style={{overflowX:"auto"}}><table><thead><tr><th>Сотрудник</th>{groups.map(g=><th key={g.code}>{g.label}</th>)}</tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.full_name}<small>{u.login}</small></td>{groups.map(g=><td key={g.code}><input type="checkbox" checked={(members[g.code]??[]).includes(u.id)} onChange={e=>setMembers(g.code,u.id,e.target.checked)}/></td>)}</tr>)}</tbody></table></div></details>
+   <details style={{marginTop:16}}><summary>Состав групп</summary><div style={{overflowX:"auto"}}><table><thead><tr><th>Сотрудник</th>{groups.map(g=><th key={g.code}>{g.label}</th>)}</tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.full_name}<small>{u.login}</small></td>{groups.map(g=><td key={g.code}><input type="checkbox" checked={(members[g.code]??[]).includes(u.id)} onChange={e=>toggleMember(g.code,u.id,e.target.checked)}/></td>)}</tr>)}</tbody></table></div></details>
   </PanelBody>
  </Panel>;
 }
