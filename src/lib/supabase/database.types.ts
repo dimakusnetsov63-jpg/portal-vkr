@@ -2062,7 +2062,7 @@ export type Database = {
         | "manager"
         | "recruiter"
         | "okk"
-        | "marketolog"
+        | "marketolog"\n        | "admin"\n        | "head_cc"\n        | "head_or"\n        | "lead_recruiter"\n        | "lead_manager"
       staffing_demand_history_action: "insert" | "update" | "delete"
     }
     CompositeTypes: {
