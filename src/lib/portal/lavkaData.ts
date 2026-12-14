@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { readById } from "@/lib/supabase/readById";
 
 export const project = "Яндекс Лавка";
 export type Item = {
@@ -45,23 +46,36 @@ export async function snapshots(signal: AbortSignal, date?: string) {
   const db = createClient(),
     result: Snapshot[] = [];
   const seen = new Set<string>();
-  const size = 500;
-  for (let offset = 0; ; offset += size) {
+  const history = readById(async (after, limit) => {
     let request = db
       .from("address_demand_history")
       .select(
-        "address_id,demand_date,city,position,required_count,lavka_items,addresses!inner(full_address,district,metro,schedule_type)",
+        "id,address_id,demand_date,city,position,required_count,lavka_items,addresses!inner(full_address,district,schedule_type)",
       )
       .eq("project", project)
       .eq("addresses.project", project);
     if (date) request = request.eq("demand_date", date);
-    const { data, error } = await request
-      .order("demand_date")
-      .order("address_id")
-      .range(offset, offset + size - 1)
-      .abortSignal(signal);
+    if (after) request = request.gt("id", after);
+    const { data, error } = await request.order("id").limit(limit).abortSignal(signal);
     if (error) throw error;
-    for (const r of data) {
+    return data;
+  }, signal);
+  const manual = readById(async (after, limit) => {
+    let request = db.from("addresses")
+      .select("id,city,position,full_address,district,required_count,created_at,schedule_type,address_demand_history(address_id)")
+      .eq("project", project)
+      .eq("source", "manual")
+      .is("archived_at", null)
+      .gt("required_count", 0);
+    if (after) request = request.gt("id", after);
+    const { data, error } = await request.order("id").limit(limit).abortSignal(signal);
+    if (error) throw error;
+    return data;
+  }, signal);
+  const [records, cards] = await Promise.all([history, manual]);
+  // Keep the original day/address order for the charts and CSV export.
+  records.sort((a,b) => a.demand_date.localeCompare(b.demand_date) || a.address_id.localeCompare(b.address_id));
+  for (const r of records) {
       const a = r.addresses;
       if (!a) continue;
       seen.add(r.address_id);
@@ -77,25 +91,9 @@ export async function snapshots(signal: AbortSignal, date?: string) {
         district: items[0]?.district || a.district || "Не определён",
         items,
       });
-    }
-    if (data.length < size) break;
   }
   // A manually created card is one current observation, never a fabricated LPD.
-  for (let offset = 0; ; offset += size) {
-    const { data, error } = await db
-      .from("addresses")
-      .select(
-        "id,city,position,full_address,district,required_count,created_at,schedule_type,address_demand_history(address_id)",
-      )
-      .eq("project", project)
-      .eq("source", "manual")
-      .is("archived_at", null)
-      .gt("required_count", 0)
-      .order("id")
-      .range(offset, offset + size - 1)
-      .abortSignal(signal);
-    if (error) throw error;
-    for (const a of data) {
+  for (const a of cards) {
       if (seen.has(a.id) || a.address_demand_history.length) continue;
       const day = new Date(Date.parse(a.created_at) + 10800000)
         .toISOString()
@@ -112,8 +110,6 @@ export async function snapshots(signal: AbortSignal, date?: string) {
         district: a.district || "Не определён",
         items: [],
       });
-    }
-    if (data.length < size) break;
   }
   return result;
 }

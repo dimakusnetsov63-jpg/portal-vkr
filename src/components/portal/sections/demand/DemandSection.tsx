@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
@@ -45,7 +45,6 @@ export function DemandSection() {
     currentUser,
   } = usePortal();
 
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -95,7 +94,11 @@ export function DemandSection() {
       to: demandWindow.to,
       rowStatus: rowStatusFilter,
     });
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    // Filters are applied locally. Keep deep links without a server navigation per keystroke.
+    const query = "?" + params.toString();
+    if (window.location.pathname === pathname && window.location.search !== query) {
+      window.history.replaceState(null, "", pathname + query + window.location.hash);
+    }
   }, [
     initializedFromUrl,
     projectFilter,
@@ -106,7 +109,6 @@ export function DemandSection() {
     rowStatusFilter,
     demandWindow,
     pathname,
-    router,
   ]);
 
   const projectOptions = useMemo(

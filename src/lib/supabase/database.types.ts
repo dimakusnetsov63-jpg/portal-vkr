@@ -39,6 +39,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      visibility_rules: {
+        Row: { id: string; project: string; city: string; address_id: string | null; group_code: string; visible: boolean; created_at: string }
+        Insert: { id?: string; project: string; city: string; address_id?: string | null; group_code: string; visible: boolean; created_at?: string }
+        Update: { visible?: boolean }
+        Relationships: []
+      }
       staff_directory: {
         Row: { employee_key:string; full_name:string; telegram:string; phone:string; email:string; projects:string[]; updated_at:string }
         Insert: { employee_key:string; full_name:string; telegram?:string; phone?:string; email?:string; projects?:string[]; updated_at?:string }
@@ -1638,6 +1644,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      save_matrix_scopes: {
+        Args: { p_project: string; p_rows: Json }
+        Returns: undefined
+      }
       knowledge_catalog: {
         Args: { p_query?: string }
         Returns: { id:string; title:string; category:string; project:string; project_option_id:string|null; source_url:string; source_note:string; archived:boolean; created_at:string; updated_at:string; has_body:boolean }[]

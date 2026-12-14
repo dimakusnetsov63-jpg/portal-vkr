@@ -346,8 +346,12 @@ export function PortalProvider({
     const valid =
       NAV_ITEMS.some((n) => n.id === section) && canViewSection(currentUser.permissions, section as PortalPage);
     if (valid) {
+      // Start the first request with the shared link's dates, before the section bundle loads.
+      const from = searchParams.get("from");
+      const to = searchParams.get("to");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from the URL on mount
       setActivePage(section as PortalPage);
+      if (section === "demand" && from && to) setDemandWindow({ from, to });
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial route restoration must precede data fetches
     setRouteReady(true);
@@ -592,23 +596,33 @@ export function PortalProvider({
     [listOptions, pushToast],
   );
 
+  const pendingDemand = useRef<AbortController | null>(null);
+  const { from, to } = demandWindow;
   const refreshDemand = useCallback(async () => {
+    pendingDemand.current?.abort();
+    const request = new AbortController();
+    pendingDemand.current = request;
     setDemandLoading(true);
     setDemandError(null);
     try {
-      setDemandRows(await listStaffingDemand(demandWindow.from, demandWindow.to));
+      const rows = await listStaffingDemand(from, to, request.signal);
+      if (!request.signal.aborted) setDemandRows(rows);
     } catch (e) {
-      setDemandError(e instanceof Error ? e.message : "Не удалось загрузить потребность");
+      if (!request.signal.aborted) setDemandError(e instanceof Error ? e.message : "Не удалось загрузить потребность");
     } finally {
-      setDemandLoading(false);
+      if (pendingDemand.current === request) {
+        pendingDemand.current = null;
+        setDemandLoading(false);
+      }
     }
-  }, [demandWindow]);
+  }, [from, to]);
 
   const needDemand = routeReady && can("demand") && activePage === "demand";
   useEffect(() => {
     if (!needDemand) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshDemand();
+    return () => pendingDemand.current?.abort();
   }, [needDemand, refreshDemand]);
 
   const upsertDemandCell = useCallback(

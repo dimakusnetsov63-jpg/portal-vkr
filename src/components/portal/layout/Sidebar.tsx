@@ -6,6 +6,8 @@ import { ROLE_LABELS } from "@/lib/auth/roles";
 import { avatarColor, initials } from "@/lib/portal/format";
 import { BrandMark } from "@/components/portal/ui/BrandMark";
 import { Icon } from "@/components/portal/ui/Icon";
+import { warmSection } from "../sectionLoaders";
+import { useEffect, useRef } from "react";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar() {
@@ -19,6 +21,8 @@ export function Sidebar() {
   //
   // Это удобство, а не защита: данные закрыты RLS, маршруты — middleware.
   const navItems = NAV_ITEMS.filter((item) => isVisible(item.id));
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   return (
     <>
@@ -41,6 +45,15 @@ export function Sidebar() {
               <button
                 key={item.id}
                 className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
+                onMouseEnter={() => {
+                  window.clearTimeout(timer.current);
+                  if (!isActive) timer.current = window.setTimeout(() => warmSection(item.id), 100);
+                }}
+                onMouseLeave={() => window.clearTimeout(timer.current)}
+                onFocus={() => {
+                  window.clearTimeout(timer.current);
+                  if (!isActive) warmSection(item.id);
+                }}
                 onClick={() => goto(item.id)}
               >
                 <Icon name={item.icon} size={18} />

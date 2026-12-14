@@ -126,11 +126,6 @@ export function AddressesSection() {
     [addresses],
   );
 
-  const visibleRows = useMemo(
-    () => filterAddresses(addresses, { ...filters, showArchived }),
-    [addresses, filters, showArchived],
-  );
-
   // KPI не зависят от открытой вкладки — обе выборки считаются независимо от
   // неё. Но от самих фильтров (проект, город, должность, …) зависят все три
   // показателя: дашборд описывает выбранный срез, а не базу целиком.
@@ -142,6 +137,7 @@ export function AddressesSection() {
     () => filterAddresses(addresses, { ...filters, showArchived: true }),
     [addresses, filters],
   );
+  const visibleRows = showArchived ? outOfWorkForKpi : inWorkForKpi;
 
   const stats = useMemo(
     () => calculateAddressMetrics(inWorkForKpi, outOfWorkForKpi),

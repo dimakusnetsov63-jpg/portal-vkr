@@ -26,6 +26,8 @@ const percent = (v: number, n: number) =>
 const unique = (rows: Row[]) =>
   new Set(rows.map((r) => r.key).filter(Boolean)).size;
 const addressCount = (rows: Row[]) => new Set(rows.map((r) => r.address)).size;
+const inRange = (rows: Row[], w: string[]) =>
+  rows.filter((r) => r.date >= w[0] && r.date <= w[1]);
 function schedule(r: Row) {
   const s = r.schedule.replace(/\s+/g, "").replaceAll("|", "/");
   return (
@@ -151,22 +153,28 @@ export function LavkaMap() {
   const [district, select] = useState("");
   const [query, search] = useState("");
   const all = useMemo(() => expand(records ?? []), [records]);
-  const cities = [
+  const cities = useMemo(() => [
     ...new Set(["Москва", "Санкт-Петербург", ...all.map((r) => r.city)]),
-  ];
-  const base = all.filter(
+  ], [all]);
+  const base = useMemo(() => all.filter(
     (r) => r.city === city && (oblast || r.area === "city"),
-  );
-  const weeks = periods([...new Set(all.map((r) => r.date))]);
+  ), [all, city, oblast]);
+  const weeks = useMemo(() => periods([...new Set(all.map((r) => r.date))]), [all]);
+  const comparisons = useMemo(() => weeks.map(w => {
+    const data = inRange(base, w);
+    return { w, total: data.length, keys: unique(data), count: addressCount(data) };
+  }), [base, weeks]);
   const range = weeks.find((w) => w[0] === period);
-  const inRange = (rows: Row[], w: string[]) =>
-    rows.filter((r) => r.date >= w[0] && r.date <= w[1]);
-  const full = range ? inRange(base, range) : base;
-  const rows = day ? full.filter((r) => r.date === day) : full;
-  const days = groups(full, (r) => r.date, byKey).sort((a, b) =>
+  const full = useMemo(() => range ? inRange(base, range) : base, [base, range]);
+  const rows = useMemo(() => day ? full.filter((r) => r.date === day) : full, [full, day]);
+  const days = useMemo(() => groups(full, (r) => r.date, byKey).sort((a, b) =>
     a.name.localeCompare(b.name),
-  );
-  const districts = groups(rows, (r) => r.district, byKey);
+  ), [full, byKey]);
+  const maxDay = Math.max(1, ...days.map(d => d.value));
+  const districts = useMemo(() => groups(rows, (r) => r.district, byKey), [rows, byKey]);
+  const popular = useMemo(() => districts.map(g => ({
+    g, best: groups(g.data, schedule, byKey)[0],
+  })), [districts, byKey]);
   const shapesHere =
     city === "Москва"
       ? shapes.msk
@@ -183,21 +191,25 @@ export function LavkaMap() {
       .map((g) => [norm(g.name), g]),
   );
   const max = Math.max(1, ...[...mapData.values()].map((g) => g.value));
-  const number = (a: Row[]) => (byKey ? unique(a) : a.length);
-  const denominator = number(rows);
-  const selected = district
+  const keys = useMemo(() => unique(rows), [rows]);
+  const denominator = byKey ? keys : rows.length;
+  const selected = useMemo(() => district
     ? rows.filter((r) => r.district === district)
-    : rows;
-  const filtered = selected.filter((r) =>
+    : rows, [district, rows]);
+  const schedules = useMemo(() => groups(rows, schedule, byKey), [rows, byKey]);
+  const selectedSchedules = useMemo(() => selected === rows
+    ? schedules : groups(selected, schedule, byKey), [selected, rows, schedules, byKey]);
+  const needle = norm(query);
+  const filtered = useMemo(() => !needle ? selected : selected.filter((r) =>
     [r.address, r.district, r.metro, r.job, r.key].some((v) =>
-      norm(v).includes(norm(query)),
+      norm(v).includes(needle),
     ),
-  );
-  const addresses = groups(
+  ), [selected, needle]);
+  const addresses = useMemo(() => groups(
     filtered,
     (r) => JSON.stringify([r.address, r.district]),
     byKey,
-  );
+  ), [filtered, byKey]);
   const head = [
     "Адрес",
     "Район / округ",
@@ -230,7 +242,8 @@ export function LavkaMap() {
     document.getElementById("lavka-top")?.scrollIntoView({ block: "start" });
   }
   function bars(data: Row[], rank = false) {
-    const list = groups(data, rank ? (r) => r.district : schedule, byKey);
+    const list = rank ? districts : data === rows ? schedules : selectedSchedules;
+    const total = data === rows ? denominator : byKey ? unique(data) : data.length;
     return (
       <div className={css.bars}>
         {list.map((g) => (
@@ -243,7 +256,7 @@ export function LavkaMap() {
           >
             <span>{g.name}</span>
             <b>
-              {fmt(g.value)} · {percent(g.value, number(data))}
+              {fmt(g.value)} · {percent(g.value, total)}
             </b>
             <i
               style={{
@@ -264,7 +277,7 @@ export function LavkaMap() {
   }
   const cards = [
     ["Упоминания", fmt(rows.length)],
-    ["Уникальные LPD", fmt(unique(rows))],
+    ["Уникальные LPD", fmt(keys)],
     ["Адреса", fmt(addressCount(rows))],
     ["Районы / округа", fmt(districts.length)],
     ["Лидер", districts[0]?.name || "—"],
@@ -488,8 +501,7 @@ export function LavkaMap() {
                       style={{
                         height: Math.max(
                           2,
-                          (150 * d.value) /
-                            Math.max(1, ...days.map((x) => x.value)),
+                          (150 * d.value) / maxDay,
                         ),
                       }}
                     />
@@ -513,8 +525,7 @@ export function LavkaMap() {
                 "Доля в районе",
                 "Всего в районе",
               ],
-              districts.map((g) => {
-                const best = groups(g.data, schedule, byKey)[0];
+              popular.map(({ g, best }) => {
                 return (
                   <tr key={g.name}>
                     <td>
@@ -533,17 +544,16 @@ export function LavkaMap() {
             <h3>Сравнение периодов</h3>
             {table(
               ["Период", "Упоминания", "LPD", "Адреса", "Доля упоминаний"],
-              weeks.map((w) => {
-                const a = inRange(base, w);
+              comparisons.map(({ w, total, keys, count }) => {
                 return (
                   <tr key={w[0]}>
                     <td>
                       {option(label(w), w[0] === period, () => choose(w[0]))}
                     </td>
-                    <td>{fmt(a.length)}</td>
-                    <td>{fmt(unique(a))}</td>
-                    <td>{addressCount(a)}</td>
-                    <td>{percent(a.length, base.length)}</td>
+                    <td>{fmt(total)}</td>
+                    <td>{fmt(keys)}</td>
+                    <td>{count}</td>
+                    <td>{percent(total, base.length)}</td>
                   </tr>
                 );
               }),

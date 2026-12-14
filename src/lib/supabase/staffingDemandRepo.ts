@@ -11,9 +11,11 @@ import type { StaffingDemandRow } from "./staffingDemand.types";
  * возвращает те же колонки, что и `select("*")` с таблицы. Подробности и
  * почему это функция, а не VIEW — docs/requirements/demand.md.
  */
-export async function listStaffingDemand(fromDate: string, toDate: string): Promise<StaffingDemandRow[]> {
+export async function listStaffingDemand(fromDate: string, toDate: string, signal?: AbortSignal): Promise<StaffingDemandRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("staffing_demand_effective", { p_from: fromDate, p_to: toDate });
+  const request = supabase.rpc("staffing_demand_effective", { p_from: fromDate, p_to: toDate });
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
   if (error) throw error;
   return data;
 }
