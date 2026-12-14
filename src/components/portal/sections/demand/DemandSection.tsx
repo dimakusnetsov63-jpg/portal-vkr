@@ -15,6 +15,7 @@ import { defaultDemandWindow, getWeekRange, isWeekWindow, shiftWindow } from "@/
 import { AddDemandModal } from "./AddDemandModal";
 import { DemandMatrix } from "./DemandMatrix";
 import { DemandToolbar } from "./DemandToolbar";
+import { VisibilityMatrixPanel } from "../settings/VisibilityMatrixPanel";
 import {
   buildDemandMatrix,
   demandCityGroupKey,
@@ -212,6 +213,8 @@ export function DemandSection() {
   return (
     <>
       <PageHead eyebrow="Планирование">Матрица потребности в персонале по проектам, городам, должностям и датам.</PageHead>
+
+      {currentUser.role === "admin" && <VisibilityMatrixPanel />}
 
       <Panel>
         <DemandToolbar
