@@ -1,516 +1,556 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  snapshots,
+  periods,
+  areaFor,
+  type Snapshot,
+  type Item,
+} from "@/lib/portal/lavkaData";
+import shapes from "./lavkaDistricts.json";
+import css from "./LavkaMap.module.css";
 
-type Point = { x: number; y: number };
-type Place = {
-  id: string;
-  label: string;
-  point: Point | null;
-  weeks: Map<string, number>;
-  latest: number;
-};
-
-function project(lat: number | null, lon: number | null) {
-  if (
-    lat == null ||
-    lon == null ||
-    Math.abs(lat) > 85.05 ||
-    Math.abs(lon) > 180 ||
-    (!lat && !lon)
-  )
-    return null;
-  return {
-    x: (lon + 180) / 360,
-    y: (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2,
-  };
+type Row = Item & { date: string; address: string; job: string; city: string };
+const fmt = (n: number) => n.toLocaleString("ru-RU");
+const date = (v: string) => v.split("-").reverse().join(".");
+const label = ([a, b]: string[]) =>
+  a === b ? date(a) : date(a) + " – " + date(b);
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/^район\s+|\s+район$/g, "")
+    .trim();
+const percent = (v: number, n: number) =>
+  n ? ((v * 100) / n).toFixed(1).replace(".", ",") + "%" : "—";
+const unique = (rows: Row[]) =>
+  new Set(rows.map((r) => r.key).filter(Boolean)).size;
+const addressCount = (rows: Row[]) => new Set(rows.map((r) => r.address)).size;
+function schedule(r: Row) {
+  const s = r.schedule.replace(/\s+/g, "").replaceAll("|", "/");
+  return (
+    ["2/2", "5/2", "6/1", "3/3", "4/2", "1/1"].find((x) => s.includes(x)) ||
+    r.schedule ||
+    "Не указан"
+  );
 }
-
-function monday(date: string) {
-  const d = new Date(date + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
+function expand(rows: Snapshot[]) {
+  return rows.flatMap((r) => {
+    const items = r.items.length
+      ? r.items
+      : r.count > 0
+        ? [
+            {
+              key: "",
+              metro: "",
+              area: areaFor(r.address, r.district),
+              district: r.district,
+              schedule: r.schedule,
+            },
+          ]
+        : [];
+    return items.map((item) => ({
+      ...item,
+      district: item.district || r.district,
+      city: r.city,
+      date: r.date,
+      address: r.address,
+      job: r.job,
+    }));
+  });
 }
-
-async function history(signal: AbortSignal) {
-  const db = createClient();
-  const places = new Map<string, Place>();
-  const weeks = new Set<string>();
-  for (let offset = 0; ; offset += 500) {
-    const { data, error } = await db
-      .from("address_demand_history")
-      .select(
-        "address_id,city,demand_date,required_count,addresses(full_address,latitude,longitude)",
-      )
-      .in("project", ["Яндекс Лавка", "Лавка"])
-      .order("demand_date")
-      .order("address_id")
-      .range(offset, offset + 499)
-      .abortSignal(signal);
-    if (error) throw error;
-    for (const row of data) {
-      const a = row.addresses;
-      if (!a) continue;
-      const key = row.address_id;
-      let place = places.get(key);
-      if (!place) {
-        place = {
-          id: key,
-          label: row.city + ", " + a.full_address,
-          point: project(a.latitude, a.longitude),
-          weeks: new Map(),
-          latest: 0,
-        };
-        places.set(key, place);
-      }
-      const week = monday(row.demand_date);
-      weeks.add(week);
-      place.weeks.set(week, row.required_count);
-      place.latest = row.required_count;
-    }
-    if (data.length < 500) break;
+function groups(rows: Row[], field: (r: Row) => string, byKey: boolean) {
+  const m = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = field(r);
+    const list = m.get(key) ?? [];
+    list.push(r);
+    m.set(key, list);
   }
-  return { places: [...places.values()], weeks: [...weeks].reverse() };
+  return [...m]
+    .map(([name, data]) => {
+      const keys = unique(data);
+      return { name, data, keys, value: byKey ? keys : data.length };
+    })
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "ru"));
 }
-
-const dateLabel = (iso: string) => iso.split("-").reverse().join(".");
-const control = {
-  padding: "6px 12px",
-  borderRadius: 8,
-  border: "1px solid #94a3b8",
-  cursor: "pointer",
-};
-
-async function loadArchive(signal: AbortSignal) {
-  const { data, error } = await createClient()
-    .from("demand_map_reports")
-    .select("gzip_base64")
-    .eq("report_id", "lavka-20261207")
-    .abortSignal(signal)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return "";
-  const bytes = Uint8Array.from(atob(data.gzip_base64), (c) => c.charCodeAt(0));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  const hex = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join(
-    "",
-  );
-  if (
-    hex !== "aabaecc6ff27c3206875dff167065130230d543da778440879c82727f7c36319"
-  )
-    throw new Error("Неверная контрольная сумма отчёта");
-  return new Response(
-    new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
-  ).text();
-}
-
-function Archive({ html }: { html: string }) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
-    function receive(event: MessageEvent) {
-      const node = frame.current;
-      if (
-        !node ||
-        event.source !== node.contentWindow ||
-        event.origin !== "null"
-      )
-        return;
-      const height = event.data?.lavkaHeight;
-      if (Number.isFinite(height) && height > 0 && height < 100000)
-        node.style.height = height + "px";
-      if (event.data?.lavkaTop) node.scrollIntoView({ block: "start" });
-    }
-    window.addEventListener("message", receive);
-    return () => window.removeEventListener("message", receive);
-  }, []);
-  const source = useMemo(
-    () =>
-      html.replace(
-        "</body>",
-        `<script>
-const resizeReport = () => parent.postMessage({lavkaHeight: Math.ceil(document.body.getBoundingClientRect().height + 52)}, "*");
-new ResizeObserver(resizeReport).observe(document.body);
-resizeReport();
-document.getElementById("weeklyTable").addEventListener("click", e => {
-  if (e.target.closest("button")) parent.postMessage({lavkaTop:true},"*");
-});
-</script></body>`,
-      ),
-    [html],
-  );
+function table(headers: string[], body: ReactNode) {
   return (
-    <iframe
-      ref={frame}
-      title="Лавка — потребность по районам и неделям"
-      sandbox="allow-scripts allow-downloads"
-      referrerPolicy="no-referrer"
-      srcDoc={source}
-      style={{
-        width: "100%",
-        height: "85dvh",
-        display: "block",
-        border: 0,
-        scrollMarginTop: 90,
-      }}
-    />
+    <div className={css.scroll}>
+      <table>
+        <thead>
+          <tr>
+            {headers.map((h) => (
+              <th key={h}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{body}</tbody>
+      </table>
+    </div>
   );
 }
-
-function DataView({ live }: { live: boolean }) {
-  const [result, setResult] = useState<
-    Awaited<ReturnType<typeof history>> | string
-  >();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const signal = controller.signal;
-    (live ? history(signal) : loadArchive(signal))
-      .then((data) => {
-        if (!signal.aborted) setResult(data);
-      })
-      .catch(() => {
-        if (!signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [live]);
-  if (failed)
-    return (
-      <p role="alert">
-        Не удалось загрузить отчёт. Проверьте подключение и повторите попытку.
-      </p>
-    );
-  if (result === undefined) return <p role="status">Загрузка отчёта…</p>;
-  if (typeof result === "string")
-    return result ? (
-      <Archive html={result} />
-    ) : (
-      <p>
-        Нет доступа к отчёту. Проверьте права на «Потребность» и проект «Яндекс
-        Лавка».
-      </p>
-    );
-  return result.weeks.length ? (
-    <Report {...result} />
-  ) : (
-    <p>Нет доступной истории по адресам Лавки.</p>
+function csv(rows: string[][]) {
+  const text = rows
+    .map((row) =>
+      row
+        .map(
+          (cell) =>
+            '"' +
+            (/^[\s]*[=+@-]/.test(cell) ? "'" : "") +
+            cell.replaceAll('"', '""') +
+            '"',
+        )
+        .join(";"),
+    )
+    .join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }),
   );
+  link.download = "Лавка-адреса.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
-
 export function LavkaMap() {
-  const [live, setLive] = useState(false);
+  const [records, setRecords] = useState<Snapshot[]>();
+  const [failed, fail] = useState(false);
   const [revision, reload] = useState(0);
-  return (
-    <section
-      style={{
-        width: "100%",
-        minWidth: 0,
-        background: "white",
-        color: "#192d42",
-        padding: "clamp(10px,2vw,24px)",
-        borderRadius: 16,
-      }}
-    >
-      <h2 style={{ fontWeight: 700, fontSize: 22, marginBottom: 14 }}>
-        Яндекс Лавка · Потребность по адресам
-      </h2>
-      <div
-        style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}
-      >
-        {[false, true].map((mode) => (
+  useEffect(() => {
+    let request: AbortController | undefined;
+    async function load() {
+      if (request || document.hidden) return;
+      const ctrl = new AbortController();
+      request = ctrl;
+      try {
+        const data = await snapshots(ctrl.signal);
+        if (!ctrl.signal.aborted) {
+          setRecords(data);
+          fail(false);
+        }
+      } catch {
+        if (!ctrl.signal.aborted) fail(true);
+      } finally {
+        request = undefined;
+      }
+    }
+    void load();
+    const timer = setInterval(load, 60000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      request?.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [revision]);
+  const [city, setCity] = useState("Москва");
+  const [oblast, setOblast] = useState(true);
+  const [byKey, setByKey] = useState(false);
+  const [period, setPeriod] = useState("");
+  const [day, setDay] = useState("");
+  const [district, select] = useState("");
+  const [query, search] = useState("");
+  const top = useRef<HTMLDivElement>(null),
+    detail = useRef<HTMLDivElement>(null);
+  const all = useMemo(() => expand(records ?? []), [records]);
+  const cities = [
+    ...new Set(["Москва", "Санкт-Петербург", ...all.map((r) => r.city)]),
+  ];
+  const base = all.filter(
+    (r) => r.city === city && (oblast || r.area === "city"),
+  );
+  const weeks = periods([...new Set(all.map((r) => r.date))]);
+  const range = weeks.find((w) => w[0] === period);
+  const inRange = (rows: Row[], w: string[]) =>
+    rows.filter((r) => r.date >= w[0] && r.date <= w[1]);
+  const full = range ? inRange(base, range) : base;
+  const rows = day ? full.filter((r) => r.date === day) : full;
+  const days = groups(full, (r) => r.date, byKey).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const districts = groups(rows, (r) => r.district, byKey);
+  const shapesHere =
+    city === "Москва"
+      ? shapes.msk
+      : city === "Санкт-Петербург"
+        ? shapes.spb
+        : [];
+  const covered = new Set(shapesHere.map((p) => norm(p.name)));
+  const missing = districts.filter(
+    (g) => g.data[0].area === "city" && !covered.has(norm(g.name)),
+  );
+  const mapData = new Map(
+    districts
+      .filter((g) => g.data[0].area === "city")
+      .map((g) => [norm(g.name), g]),
+  );
+  const max = Math.max(1, ...[...mapData.values()].map((g) => g.value));
+  const number = (a: Row[]) => (byKey ? unique(a) : a.length);
+  const denominator = number(rows);
+  const selected = district
+    ? rows.filter((r) => r.district === district)
+    : rows;
+  const filtered = selected.filter((r) =>
+    [r.address, r.district, r.metro, r.job, r.key].some((v) =>
+      norm(v).includes(norm(query)),
+    ),
+  );
+  const addresses = groups(
+    filtered,
+    (r) => JSON.stringify([r.address, r.district]),
+    byKey,
+  );
+  const head = [
+    "Адрес",
+    "Район / округ",
+    "Упоминания",
+    "Уникальные LPD",
+    "Доля",
+  ];
+  const cells = addresses.map((g) => [
+    g.data[0].address,
+    g.data[0].district,
+    String(g.data.length),
+    String(g.keys),
+    percent(g.value, denominator),
+  ]);
+  const reset = () => {
+    setDay("");
+    select("");
+    search("");
+  };
+  function pick(name: string) {
+    select(name === district ? "" : name);
+    search("");
+    detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function choose(w: string) {
+    setPeriod(w);
+    reset();
+    top.current?.scrollIntoView({ block: "start" });
+  }
+  function bars(data: Row[], rank = false) {
+    const list = groups(data, rank ? (r) => r.district : schedule, byKey);
+    return (
+      <div className={css.bars}>
+        {list.map((g) => (
           <button
             type="button"
-            key={String(mode)}
-            aria-pressed={live === mode}
-            style={{
-              ...control,
-              background: mode === live ? "#075985" : "white",
-              color: mode === live ? "white" : "#192d42",
-            }}
-            onClick={() => setLive(mode)}
+            key={g.name}
+            disabled={!rank}
+            aria-pressed={rank && district === g.name}
+            onClick={() => pick(g.name)}
           >
-            {mode ? "История портала" : "Аналитика по карте · 20.10–07.12.2026"}
+            <span>{g.name}</span>
+            <b>
+              {fmt(g.value)} · {percent(g.value, number(data))}
+            </b>
+            <i
+              style={{
+                width: (100 * g.value) / Math.max(1, list[0].value) + "%",
+              }}
+            />
           </button>
         ))}
-        <button
-          type="button"
-          style={control}
-          onClick={() => reload((v) => v + 1)}
-        >
-          Обновить
-        </button>
       </div>
-      <DataView key={String(live) + revision} live={live} />
-    </section>
-  );
-}
-
-function Report({ places, weeks }: { places: Place[]; weeks: string[] }) {
-  const [week, setWeek] = useState("");
-  const [query, setQuery] = useState("");
-  const [selected, select] = useState<Place>();
-  const [zoom, setZoom] = useState(11);
-  const rows = useMemo(
-    () =>
-      places
-        .filter(
-          (p) =>
-            (!week || p.weeks.has(week)) &&
-            p.label.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-        .sort(
-          (a, b) =>
-            (b.weeks.get(week) ?? b.latest) - (a.weeks.get(week) ?? a.latest),
-        ),
-    [places, week, query],
-  );
-  const mapped = rows.filter((p) => p.point);
-  const active = selected ?? mapped[0];
-  const center = active?.point ?? mapped[0]?.point;
-  const scale = 256 * 2 ** zoom;
-  const value = (p: Place) => p.weeks.get(week) ?? p.latest;
-  const columns = week ? [week] : weeks;
-  const tiles = [];
-  if (center) {
-    const left = center.x * scale,
-      top = center.y * scale;
-    for (let x = Math.floor((left - 540) / 256); x <= (left + 540) / 256; x++)
-      for (let y = Math.floor((top - 165) / 256); y <= (top + 165) / 256; y++) {
-        if (x < 0 || y < 0 || Math.max(x, y) >= 2 ** zoom) continue;
-        tiles.push(
-          <div
-            key={x + "-" + y}
-            style={{
-              position: "absolute",
-              width: 256,
-              height: 256,
-              left: "calc(50% + " + (x * 256 - left) + "px)",
-              top: 165 + y * 256 - top,
-              backgroundImage:
-                "url(https://tile.openstreetmap.org/" +
-                zoom +
-                "/" +
-                x +
-                "/" +
-                y +
-                ".png)",
-            }}
-          />,
-        );
-      }
+    );
   }
+  function option(text: string, active: boolean, fn: () => void) {
+    return (
+      <button key={text} type="button" aria-pressed={active} onClick={fn}>
+        {text}
+      </button>
+    );
+  }
+  const cards = [
+    ["Упоминания", fmt(rows.length)],
+    ["Уникальные LPD", fmt(unique(rows))],
+    ["Адреса", fmt(addressCount(rows))],
+    ["Районы / округа", fmt(districts.length)],
+    ["Лидер", districts[0]?.name || "—"],
+  ];
   return (
-    <>
-      <div
-        style={{
-          display: "flex",
-          gap: 10,
-          flexWrap: "wrap",
-          alignItems: "center",
-          marginBottom: 12,
-        }}
-      >
-        <select
-          aria-label="Неделя"
-          style={control}
-          value={week}
-          onChange={(e) => {
-            setWeek(e.target.value);
-            select(undefined);
-          }}
-        >
-          <option value="">Все недели ({weeks.length})</option>
-          {weeks.map((w) => (
-            <option key={w} value={w}>
-              С {dateLabel(w)}
-            </option>
-          ))}
-        </select>
-        <input
-          style={{ ...control, cursor: "text" }}
-          type="search"
-          placeholder="Город или адрес"
-          aria-label="Город или адрес"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            select(undefined);
-          }}
-        />
-        <b>
-          Адресов {rows.length} · Без координат {rows.length - mapped.length}
-        </b>
-      </div>
-      {center && (
-        <div
-          style={{
-            position: "relative",
-            height: 330,
-            overflow: "hidden",
-            borderRadius: 12,
-            background: "#e1ebef",
-          }}
-        >
-          {tiles}
-          {mapped.map(
-            (p) =>
-              p.point && (
-                <button
-                  type="button"
-                  key={p.id}
-                  title={p.label}
-                  aria-label={p.label + " — " + value(p)}
-                  onClick={() => select(p)}
-                  style={{
-                    position: "absolute",
-                    left:
-                      "calc(50% + " + (p.point.x - center.x) * scale + "px)",
-                    top: 165 + (p.point.y - center.y) * scale,
-                    transform: "translate(-50%,-50%)",
-                    border: "2px solid white",
-                    borderRadius: 24,
-                    minWidth: 32,
-                    padding: 4,
-                    color: "white",
-                    cursor: "pointer",
-                    fontWeight: 700,
-                    zIndex: p === active ? 2 : 1,
-                    background: p === active ? "#c2410c" : "#075985",
-                  }}
-                >
-                  {value(p)}
-                </button>
+    <div className={css.page} ref={top}>
+      <section>
+        <div className={css.line}>
+          <div>
+            <small>ЯНДЕКС ЛАВКА　/　АНАЛИТИКА ПО КАРТЕ</small>
+            <h2>Где нужны сотрудники</h2>
+          </div>
+          <button type="button" onClick={() => reload((v) => v + 1)}>
+            Обновить
+          </button>
+        </div>
+        <p>
+          Источник — раздел «Адреса». Каждая строка выгрузки даёт упоминание.
+          Повторные LPD в дневной потребности учитываются один раз.
+        </p>
+        {failed && (
+          <p role="alert">
+            Ошибка обновления.{" "}
+            {records ? "Показаны последние полученные данные." : ""} Проверьте
+            подключение и повторите загрузку.
+          </p>
+        )}
+        <div className={css.controls}>
+          <div>
+            <small>География</small>
+            {cities.map((c) =>
+              option(
+                c === "Москва"
+                  ? "Москва + МО"
+                  : c === "Санкт-Петербург"
+                    ? "Санкт-Петербург + ЛО"
+                    : c,
+                c === city,
+                () => {
+                  setCity(c);
+                  reset();
+                },
               ),
-          )}
-          <div
-            style={{
-              position: "absolute",
-              top: 10,
-              left: 10,
-              zIndex: 3,
-              background: "white",
-              borderRadius: 8,
-            }}
-          >
-            {[1, -1].map((n) => (
-              <button
-                type="button"
-                key={n}
-                style={control}
-                aria-label={n > 0 ? "Приблизить" : "Отдалить"}
-                onClick={() => setZoom(Math.min(18, Math.max(3, zoom + n)))}
-              >
-                {n > 0 ? "+" : "−"}
-              </button>
+            )}
+          </div>
+          <div>
+            <small>Границы анализа</small>
+            {option("Город + область", oblast, () => {
+              setOblast(true);
+              reset();
+            })}
+            {option("Только город", !oblast, () => {
+              setOblast(false);
+              reset();
+            })}
+          </div>
+          <div>
+            <small>Метрика спроса</small>
+            {option("Упоминания", !byKey, () => setByKey(false))}
+            {option("Уникальные LPD", byKey, () => setByKey(true))}
+          </div>
+          <label>
+            <small>Период анализа</small>
+            <select value={period} onChange={(e) => choose(e.target.value)}>
+              <option value="">Весь период</option>
+              {weeks.map((w) => (
+                <option key={w[0]} value={w[0]}>
+                  {label(w)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {weeks
+          .slice(-2)
+          .map((w) => option(label(w), period === w[0], () => choose(w[0])))}
+        {day && option(date(day) + " ×", true, reset)}
+        {rows.some((r) => !r.key) && (
+          <p>
+            Записи без номера задачи входят только в упоминания. Ручная карточка
+            без истории учитывается один раз на дату создания.
+          </p>
+        )}
+      </section>
+      {!records ? (
+        <p role="status">{failed ? "Данные недоступны" : "Загрузка данных…"}</p>
+      ) : !records.length ? (
+        <p>
+          Нет доступных записей Лавки. Проверьте доступ к проекту, адресам и
+          потребности.
+        </p>
+      ) : (
+        <>
+          <div className={css.stats}>
+            {cards.map(([name, value]) => (
+              <section key={name}>
+                <small>{name}</small>
+                <strong>{value}</strong>
+              </section>
             ))}
           </div>
-          <a
-            style={{
-              position: "absolute",
-              bottom: 0,
-              right: 0,
-              zIndex: 3,
-              background: "white",
-              fontSize: 12,
-            }}
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noreferrer"
-          >
-            © OpenStreetMap contributors
-          </a>
-        </div>
-      )}
-      <div style={{ margin: "12px 0" }} aria-live="polite">
-        {active ? (
-          <b>
-            {active.label} · {value(active)} чел.
-            {!active.point && " · Нет координат"}
-          </b>
-        ) : rows.length ? (
-          "Нет координат для карты"
-        ) : (
-          "Адреса не найдены"
-        )}
-        <p>
-          Неделя начинается в понедельник. В таблице — последнее значение за
-          неделю, прочерк означает отсутствие данных.
-          {!week && " На карте — последнее известное значение каждого адреса."}
-        </p>
-      </div>
-      <div style={{ overflow: "auto", maxHeight: "35dvh" }}>
-        <table
-          style={{ width: "100%", whiteSpace: "nowrap", textAlign: "right" }}
-        >
-          <thead
-            style={{
-              position: "sticky",
-              top: 0,
-              background: "#eef3f8",
-              zIndex: 1,
-            }}
-          >
-            <tr>
-              <th
-                style={{
-                  position: "sticky",
-                  left: 0,
-                  background: "inherit",
-                  textAlign: "left",
-                  padding: 10,
-                }}
-              >
-                Адрес
-              </th>
-              {columns.map((w) => (
-                <th key={w} style={{ padding: 10 }}>
-                  с {dateLabel(w)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr
-                key={p.id}
-                style={{
-                  background: p === active ? "#ffedd5" : "white",
-                  borderBottom: "1px solid #e2e8f0",
-                }}
-              >
-                <td
-                  style={{
-                    position: "sticky",
-                    left: 0,
-                    background: "inherit",
-                    textAlign: "left",
-                    padding: 9,
-                  }}
-                >
+          {!rows.length && (
+            <p role="status">
+              За выбранный период нет записей. Выберите другой период или город.
+            </p>
+          )}
+          <div className={css.grid}>
+            <section>
+              <h3>Тепловая карта районов</h3>
+              <p>
+                Чем темнее район, тем выше спрос. Округа области доступны в
+                рейтинге.
+              </p>
+              <svg viewBox="0 0 780 600" aria-label="Карта районов">
+                {shapesHere.map((p) => {
+                  const g = mapData.get(norm(p.name));
+                  const t = Math.pow((g?.value ?? 0) / max, 0.64);
+                  return (
+                    <path
+                      key={p.name}
+                      d={p.path}
+                      stroke="#fff"
+                      strokeWidth="1.3"
+                      fill={
+                        g && district === g.name
+                          ? "#fa8d32"
+                          : t
+                            ? "hsl(213 83% " + (94 - 68 * t) + "%)"
+                            : "#e4eaf2"
+                      }
+                      onClick={() => g && pick(g.name)}
+                    >
+                      <title>{p.name + " · " + (g?.value || 0)}</title>
+                    </path>
+                  );
+                })}
+              </svg>
+              <div className={css.legend}>
+                0 <i /> {fmt(max)}
+              </div>
+              {!!missing.length && (
+                <p>
+                  Без контура на карте — {missing.map((x) => x.name).join(", ")}
+                  . Они учтены в рейтинге.
+                </p>
+              )}
+            </section>
+            <section>
+              <h3>Рейтинг районов и округов</h3>
+              {bars(rows, true)}
+            </section>
+          </div>
+          <section ref={detail}>
+            <div className={css.line}>
+              <h3>{district || "Все адреса по убыванию спроса"}</h3>
+              <button type="button" onClick={() => csv([head, ...cells])}>
+                Скачать CSV
+              </button>
+            </div>
+            {district && (
+              <>
+                <p>
+                  {addressCount(selected)} адресов · {selected.length}{" "}
+                  упоминаний · {unique(selected)} уникальных LPD
+                </p>
+                {bars(selected)}
+              </>
+            )}
+            <input
+              type="search"
+              placeholder="Адрес, район, метро, должность или LPD"
+              aria-label="Поиск адресов"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                select("");
+                search("");
+              }}
+            >
+              Сбросить район и поиск
+            </button>
+            <p>
+              Найдено адресов — {addressCount(filtered)}. Доля от общего спроса
+              за выбранный период.
+            </p>
+            {table(
+              head,
+              cells.map((row, i) => (
+                <tr key={addresses[i].name}>
+                  {row.map((v, j) => (
+                    <td key={j}>{v}</td>
+                  ))}
+                </tr>
+              )),
+            )}
+          </section>
+          <div className={css.grid}>
+            <section>
+              <h3>Динамика по дням</h3>
+              <p>
+                Нажмите на дату, чтобы отфильтровать отчёт. Повторное нажатие
+                отменяет выбор.
+              </p>
+              <div className={css.days}>
+                {days.map((d) => (
                   <button
+                    key={d.name}
                     type="button"
-                    style={{
-                      cursor: "pointer",
-                      maxWidth: "min(360px,45vw)",
-                      whiteSpace: "normal",
-                      textAlign: "left",
-                      color: "#075985",
+                    aria-pressed={day === d.name}
+                    onClick={() => {
+                      reset();
+                      setDay(day === d.name ? "" : d.name);
+                      top.current?.scrollIntoView();
                     }}
-                    onClick={() => select(p)}
                   >
-                    {p.label}
-                    {!p.point && " · Нет координат"}
+                    <b>{d.value}</b>
+                    <i
+                      style={{
+                        height: Math.max(
+                          2,
+                          (150 * d.value) /
+                            Math.max(1, ...days.map((x) => x.value)),
+                        ),
+                      }}
+                    />
+                    {date(d.name).slice(0, 5)}
                   </button>
-                </td>
-                {columns.map((w) => (
-                  <td key={w} style={{ padding: 10 }}>
-                    {p.weeks.get(w) ?? "—"}
-                  </td>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+              </div>
+            </section>
+            <section>
+              <h3>Популярность графиков</h3>
+              {bars(rows)}
+            </section>
+          </div>
+          <section>
+            <h3>Самые популярные графики по каждому району</h3>
+            {table(
+              [
+                "Район / округ",
+                "Частый график",
+                "Количество",
+                "Доля в районе",
+                "Всего в районе",
+              ],
+              districts.map((g) => {
+                const best = groups(g.data, schedule, byKey)[0];
+                return (
+                  <tr key={g.name}>
+                    <td>
+                      {option(g.name, g.name === district, () => pick(g.name))}
+                    </td>
+                    <td>{best.name}</td>
+                    <td>{best.value}</td>
+                    <td>{percent(best.value, g.value)}</td>
+                    <td>{g.value}</td>
+                  </tr>
+                );
+              }),
+            )}
+          </section>
+          <section>
+            <h3>Сравнение периодов</h3>
+            {table(
+              ["Период", "Упоминания", "LPD", "Адреса", "Доля упоминаний"],
+              weeks.map((w) => {
+                const a = inRange(base, w);
+                return (
+                  <tr key={w[0]}>
+                    <td>
+                      {option(label(w), w[0] === period, () => choose(w[0]))}
+                    </td>
+                    <td>{fmt(a.length)}</td>
+                    <td>{fmt(unique(a))}</td>
+                    <td>{addressCount(a)}</td>
+                    <td>{percent(a.length, base.length)}</td>
+                  </tr>
+                );
+              }),
+            )}
+          </section>
+        </>
+      )}
+    </div>
   );
 }
