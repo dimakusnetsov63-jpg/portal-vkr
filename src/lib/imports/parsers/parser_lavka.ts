@@ -201,6 +201,7 @@ export const parserLavkaV1: DemandParser = {
         const ticket = read("Ключ").trim().toUpperCase();
         const district =
           read("Район / городской округ") ||
+          read("Район / муниципальный округ") ||
           read("Район / округ") ||
           read("Район / городской округ (уточнено)");
         const standard =

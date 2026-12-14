@@ -35,7 +35,7 @@ export function itemsFrom(value: unknown): Item[] {
   );
 }
 export function areaFor(address: string, district: string) {
-  return /область|обл\.|городской округ|муниципальный округ Московской/i.test(
+  return /Всеволожский район|область|обл\.|городской округ|муниципальный округ Московской/i.test(
     address + " " + district,
   )
     ? "oblast"
@@ -117,27 +117,21 @@ export async function snapshots(signal: AbortSignal, date?: string) {
   }
   return result;
 }
+// The last Monday-only export was 23 November. From 24 November
+// the source reports Tuesday through Monday, including across years.
 export function periods(dates: string[]) {
   const buckets = new Map<string, string>();
+  const day = 86_400_000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   for (const date of dates) {
+    if (date === "2026-11-23") {
+      buckets.set(date, date);
+      continue;
+    }
     const t = Date.parse(date);
-    const start =
-      date === "2026-11-23"
-        ? date
-        : date >= "2026-11-24" && date <= "2026-12-07"
-          ? date < "2026-12-01"
-            ? "2026-11-24"
-            : "2026-12-01"
-          : date >= "2026-12-08" && date <= "2026-12-13"
-            ? "2026-12-08"
-            : new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86400000)
-                .toISOString()
-                .slice(0, 10);
-    const days = start === "2026-11-23" ? 0 : start === "2026-12-08" ? 5 : 6;
-    buckets.set(
-      start,
-      new Date(Date.parse(start) + days * 86400000).toISOString().slice(0, 10),
-    );
+    const first = date >= "2026-11-24" ? 2 : 1;
+    const start = t - ((new Date(t).getUTCDay() - first + 7) % 7) * day;
+    buckets.set(iso(start), iso(start + 6 * day));
   }
   return [...buckets].sort(([a], [b]) => a.localeCompare(b));
 }
