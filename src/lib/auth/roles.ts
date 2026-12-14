@@ -29,12 +29,17 @@ import type { PortalPage } from "@/lib/portal/types";
  * «Настройки → Доступы», который пишет в базу.
  */
 
-export const PORTAL_ROLES = ["head", "coordinator", "manager", "recruiter", "okk", "marketolog"] as const;
+export const PORTAL_ROLES = ["admin", "head", "head_cc", "head_or", "lead_recruiter", "lead_manager", "coordinator", "manager", "recruiter", "okk", "marketolog"] as const;
 
 export type PortalRole = (typeof PORTAL_ROLES)[number];
 
 export const ROLE_LABELS: Record<PortalRole, string> = {
+  admin: "Администратор",
   head: "Руководитель",
+  head_cc: "Руководитель КЦ",
+  head_or: "Руководитель ОР",
+  lead_recruiter: "Ведущий рекрутер",
+  lead_manager: "Ведущий менеджер",
   coordinator: "Координатор",
   manager: "Менеджер",
   recruiter: "Рекрутер",
@@ -79,6 +84,11 @@ const SECTION_ORDER: PortalPage[] = [
 // рекрутёра к СВОИМ проверкам требует политики «своя строка», которой в
 // портале нет — изоляция работает по проектам. См. docs/requirements/quality.md.
 const ROLE_PERMISSIONS: Record<PortalRole, readonly PortalPermission[]> = {
+  admin: [...SECTION_ORDER, "users"],
+  head_cc: [],
+  head_or: [],
+  lead_recruiter: [],
+  lead_manager: [],
   head: [...SECTION_ORDER, "users"],
   coordinator: [
     "overview",
