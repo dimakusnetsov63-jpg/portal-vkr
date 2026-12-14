@@ -91,7 +91,14 @@ const REQUIRED_FIELDS = ["task", "date", "status"] as const;
  *   всегда пуста, потребность и так считается как «1 тикет = 1 позиция»,
  *   так что её отсутствие ничего не меняет.
  */
-const OPTIONAL_FIELDS = ["position", "demand", "metro", "schedule", "nightShift", "unloading"] as const;
+const OPTIONAL_FIELDS = [
+  "position",
+  "demand",
+  "metro",
+  "schedule",
+  "nightShift",
+  "unloading",
+] as const;
 const CLOSED_STATUS = "Закрыт";
 
 /** `DemandParser` for project «Лавка» — see the module doc comment above for the full extraction logic and its assumptions. */
@@ -107,7 +114,11 @@ export const parserLavkaV1: DemandParser = {
 
   extractRows(workbook, config, project) {
     const sheet = workbook.worksheets[0];
-    if (!sheet) return { rows: [], errors: [{ rowNumber: 0, reason: "В файле нет ни одного листа" }] };
+    if (!sheet)
+      return {
+        rows: [],
+        errors: [{ rowNumber: 0, reason: "В файле нет ни одного листа" }],
+      };
 
     const headers = headerIndex(sheet.getRow(1));
     const columnIndex: Record<string, number> = {};
@@ -118,68 +129,116 @@ export const parserLavkaV1: DemandParser = {
       if (colNumber !== undefined) columnIndex[field] = colNumber;
     }
 
-    const missing = REQUIRED_FIELDS.filter((field) => columnIndex[field] === undefined);
+    const missing = REQUIRED_FIELDS.filter(
+      (field) => columnIndex[field] === undefined,
+    );
     if (missing.length > 0) {
       return {
         rows: [],
         errors: [
-          { rowNumber: 1, reason: `Отсутствуют обязательные столбцы: ${missing.map((f) => config[f]).join(", ")}` },
+          {
+            rowNumber: 1,
+            reason: `Отсутствуют обязательные столбцы: ${missing.map((f) => config[f]).join(", ")}`,
+          },
         ],
       };
     }
 
     const rows: RawImportRow[] = [];
     const errors: RowError[] = [];
-    const lastRow = sheet.rowCount;
-    for (let rowNumber = 2; rowNumber <= lastRow; rowNumber++) {
-      const row = sheet.getRow(rowNumber);
-      const taskText = cellText(row.getCell(columnIndex.task).value);
-      if (!taskText) continue; // пустая строка листа — не ошибка импорта
-
-      const status = cellText(row.getCell(columnIndex.status).value);
-      if (status === CLOSED_STATUS) continue; // закрытый тикет — позиция уже не актуальна, не потребность
-
-      const match = TASK_PATTERN.exec(taskText);
-      if (!match) {
-        errors.push({ rowNumber, reason: `Не удалось разобрать город и адрес площадки из «Задачи»: «${taskText}»` });
+    const sourceSheets =
+      project === "Яндекс Лавка" ? workbook.worksheets : [sheet];
+    for (const source of sourceSheets) {
+      const columns = headerIndex(source.getRow(1));
+      if (!REQUIRED_FIELDS.every((field) => columns.has(config[field])))
         continue;
+      const at = (field: string) => columns.get(config[field]);
+      const lastRow = source.rowCount;
+      for (let rowNumber = 2; rowNumber <= lastRow; rowNumber++) {
+        const row = source.getRow(rowNumber);
+        const taskText = cellText(row.getCell(at("task")!).value);
+        if (!taskText) continue; // пустая строка листа — не ошибка импорта
+
+        const status = cellText(row.getCell(at("status")!).value);
+        if (status === CLOSED_STATUS) continue; // закрытый тикет — позиция уже не актуальна, не потребность
+
+        const match = TASK_PATTERN.exec(taskText);
+        if (!match) {
+          errors.push({
+            rowNumber,
+            reason: `Не удалось разобрать город и адрес площадки из «Задачи»: «${taskText}»`,
+          });
+          continue;
+        }
+        const [, city, address] = match;
+        const trimmedAddress = address.trim();
+
+        const optional = (field: (typeof OPTIONAL_FIELDS)[number]) =>
+          at(field) === undefined
+            ? ""
+            : cellText(row.getCell(at(field)!).value);
+
+        // «Теги» — основной источник должности; если колонки нет (или ячейка
+        // пуста), достаём её из «Задачи».
+        const position =
+          optional("position") ||
+          TASK_POSITION_PATTERN.exec(taskText)?.[1]?.trim() ||
+          "";
+        if (!position) {
+          errors.push({
+            rowNumber,
+            reason: `Не удалось определить должность: ни колонки «Теги», ни «Вакансия … для площадки:» в «Задаче»: «${taskText}»`,
+          });
+          continue;
+        }
+
+        const scheduleText = optional("schedule");
+
+        const read = (label: string) => {
+          const col = columns.get(label);
+          return col ? cellText(row.getCell(col).value) : "";
+        };
+        const ticket = read("Ключ").trim().toUpperCase();
+        const district =
+          read("Район / городской округ") ||
+          read("Район / округ") ||
+          read("Район / городской округ (уточнено)");
+        const standard =
+          read("Адрес (единый формат)") || read("Адрес (стандарт)");
+        const exportCol = columns.get("Дата выгрузки");
+        rows.push({
+          ...(project === "Яндекс Лавка" && (ticket || district || standard)
+            ? {
+                lavka: {
+                  key: ticket,
+                  schedule: scheduleText,
+                  district,
+                  standard,
+                  sourceDate: exportCol
+                    ? cellDate(row.getCell(exportCol).value)
+                    : "",
+                },
+              }
+            : {}),
+          rowNumber,
+          project,
+          city,
+          address: trimmedAddress,
+          position,
+          date: cellDate(row.getCell(at("date")!).value),
+          // "Количество вакансий" в реальном файле не заполняется (а в выгрузке
+          // от 27.08.2026 колонки нет вовсе) — один тикет = одна открытая позиция.
+          demand: optional("demand") || "1",
+          conditions: {
+            metro: normalizeMetro(optional("metro")),
+            scheduleType: normalizeScheduleType(scheduleText),
+            scheduleTypes: normalizeScheduleTypes(scheduleText),
+            shiftType: normalizeShiftType(optional("nightShift")),
+            features: isYes(optional("unloading")) ? ["unloading"] : [],
+          },
+        });
       }
-      const [, city, address] = match;
-      const trimmedAddress = address.trim();
-
-      const optional = (field: (typeof OPTIONAL_FIELDS)[number]) =>
-        columnIndex[field] === undefined ? "" : cellText(row.getCell(columnIndex[field]).value);
-
-      // «Теги» — основной источник должности; если колонки нет (или ячейка
-      // пуста), достаём её из «Задачи».
-      const position = optional("position") || TASK_POSITION_PATTERN.exec(taskText)?.[1]?.trim() || "";
-      if (!position) {
-        errors.push({ rowNumber, reason: `Не удалось определить должность: ни колонки «Теги», ни «Вакансия … для площадки:» в «Задаче»: «${taskText}»` });
-        continue;
-      }
-
-      const scheduleText = optional("schedule");
-
-      rows.push({
-        rowNumber,
-        project,
-        city,
-        address: trimmedAddress,
-        position,
-        date: cellDate(row.getCell(columnIndex.date).value),
-        // "Количество вакансий" в реальном файле не заполняется (а в выгрузке
-        // от 27.08.2026 колонки нет вовсе) — один тикет = одна открытая позиция.
-        demand: optional("demand") || "1",
-        conditions: {
-          metro: normalizeMetro(optional("metro")),
-          scheduleType: normalizeScheduleType(scheduleText),
-          scheduleTypes: normalizeScheduleTypes(scheduleText),
-          shiftType: normalizeShiftType(optional("nightShift")),
-          features: isYes(optional("unloading")) ? ["unloading"] : [],
-        },
-      });
     }
-
     return { rows, errors };
   },
 };
