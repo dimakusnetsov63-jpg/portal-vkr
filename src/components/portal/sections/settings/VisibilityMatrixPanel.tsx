@@ -49,7 +49,7 @@ export function VisibilityMatrixPanel(){
   return()=>{active=false;};
  },[]);
 
- const projects=useMemo(()=>Array.from(new Set(addresses.map(a=>a.project)).sort(),[addresses]);
+ const projects=useMemo(()=>Array.from(new Set(addresses.map(a=>a.project))).sort(),[addresses]);
  const citiesFor=(project:string)=>Array.from(new Set(addresses.filter(a=>a.project===project).map(a=>a.city))).sort();
  const addressesFor=(project:string,city:string)=>addresses.filter(a=>a.project===project&&a.city===city);
  const matches=(a:Address)=>!query.trim()||[a.project,a.city,a.full_address].join(" ").toLowerCase().includes(query.trim().toLowerCase());
