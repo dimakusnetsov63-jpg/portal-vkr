@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  snapshots,
   periods,
   areaFor,
   type Snapshot,
   type Item,
 } from "@/lib/portal/lavkaData";
 import shapes from "./lavkaDistricts.json";
+import { useAddressReads } from "../../context/AddressReads";
 import css from "./LavkaMap.module.css";
 
 type Row = Item & { date: string; address: string; job: string; city: string };
@@ -115,6 +115,7 @@ function csv(rows: string[][]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 export function LavkaMap() {
+  const reads = useAddressReads();
   const [records, setRecords] = useState<Snapshot[]>();
   const [failed, fail] = useState(false);
   const [revision, reload] = useState(0);
@@ -125,7 +126,7 @@ export function LavkaMap() {
       const ctrl = new AbortController();
       request = ctrl;
       try {
-        const data = await snapshots(ctrl.signal);
+        const data = await reads.history(ctrl.signal);
         if (!ctrl.signal.aborted) {
           setRecords(data);
           fail(false);
@@ -144,7 +145,7 @@ export function LavkaMap() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [revision]);
+  }, [revision, reads]);
   const [city, setCity] = useState("Москва");
   const [oblast, setOblast] = useState(true);
   const [byKey, setByKey] = useState(false);

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { snapshots, type Snapshot } from "@/lib/portal/lavkaData";
+import type { Snapshot } from "@/lib/portal/lavkaData";
+import { useAddressReads } from "../../context/AddressReads";
 import { CityFilter } from "@/components/portal/ui/CityFilter";
 import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
 import { usePortal } from "@/components/portal/context/PortalContext";
@@ -50,16 +51,17 @@ export function AddressesSection() {
     canEdit,
   } = usePortal();
 
+  const reads = useAddressReads();
   const [day,setDay]=useState("");
   const [daily,setDaily]=useState<{day:string; rows:Snapshot[]; failed?:boolean}>();
   useEffect(()=>{
-    if(!day)return;
+    if(!day || addressesLoading || addressesError)return;
     const controller=new AbortController();
-    snapshots(controller.signal,day).then(rows=>{
+    reads.history(controller.signal,day).then(rows=>{
       if(!controller.signal.aborted)setDaily({day,rows});
     }).catch(()=>{if(!controller.signal.aborted)setDaily({day,rows:[],failed:true})});
     return ()=>controller.abort();
-  },[day,allCards]);
+  },[day,allCards,addressesLoading,addressesError,reads]);
   const addresses=useMemo(()=>{
     if(!day)return allCards;
     if(daily?.day!==day)return [];

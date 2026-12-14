@@ -1,5 +1,6 @@
 "use client";
-import {Fragment,memo,useState,useEffect,useMemo} from "react";
+import {Fragment,memo,useState,useEffect,useMemo,type ReactNode} from "react";
+import {useAddressReads} from "../../context/AddressReads";
 import {createClient} from "@/lib/supabase/client";
 import {readById} from "@/lib/supabase/readById";
 type Address={id:string;project:string;city:string;full_address:string};
@@ -7,9 +8,40 @@ type Rule={project:string;city:string;address_id:string|null;group_code:string;v
 const groups=[["marketing","Маркетинг"],["contractors","Подрядчики"],["bragin","Брагин"]];
 const scopeKey = (project:string, city:string, id:string|null) => JSON.stringify([project,city,id]);
 const allGroups = groups.map(g=>g[0]);
+
+function CityAddresses({ project, city, render }: {
+  project: string;
+  city: string;
+  render: (address: Address) => ReactNode;
+}) {
+  const [cards, setCards] = useState<Address[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const db = createClient();
+    readById(async (after, limit) => {
+      let query = db.from("addresses").select("id,project,city,full_address")
+        .eq("project", project).eq("city", city).is("archived_at", null);
+      if (after) query = query.gt("id", after);
+      const { data, error } = await query.order("id").limit(limit).abortSignal(controller.signal);
+      if (error) throw error;
+      return data;
+    }, controller.signal).then(data => {
+      if (!controller.signal.aborted) setCards(data.sort((a,b) => a.full_address.localeCompare(b.full_address)));
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [project, city]);
+  if (failed) return <div className="vmRow" role="alert">Не удалось загрузить адреса. Раскройте город повторно.</div>;
+  if (!cards) return <div className="vmRow" role="status">Загрузка адресов…</div>;
+  return cards.map(render);
+}
+
 export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
  const db=useMemo(()=>createClient(),[]);
- const [addresses,setAddresses]=useState<Address[]>([]);
+ const reads=useAddressReads();
+ const [scopes,setScopes]=useState<Pick<Address,"project"|"city">[]>([]);
  const [rules,setRules]=useState<Rule[]>([]);
  const [open,setOpen]=useState<Record<string,boolean>>({});
  const [busy,setBusy]=useState(true);
@@ -18,13 +50,7 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
  useEffect(()=>{
  const controller=new AbortController();
  Promise.all([
-   readById(async (after,limit)=>{
-     let query=db.from("addresses").select("id,project,city,full_address").is("archived_at",null);
-     if(after)query=query.gt("id",after);
-     const {data,error}=await query.order("id").limit(limit).abortSignal(controller.signal);
-     if(error)throw error;
-     return data;
-   },controller.signal),
+   reads.cities(controller.signal),
    readById(async (after,limit)=>{
      let query=db.from("visibility_rules").select("id,project,city,address_id,group_code,visible");
      if(after)query=query.gt("id",after);
@@ -34,11 +60,11 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
    },controller.signal),
  ]).then(([a,r])=>{
    if(controller.signal.aborted)return;
-   setAddresses(a.sort((a,b)=>a.full_address?.localeCompare(b.full_address)));
+   setScopes(a);
    setRules(r);setBusy(false);
  }).catch(()=>{if(!controller.signal.aborted)setError("Не удалось загрузить права. Обновите страницу.")});
  return ()=>controller.abort();
- },[db]);
+ },[db,reads]);
  const byScope=useMemo(()=>{
    const index=new Map<string,string[]>();
    for(const rule of rules){
@@ -50,16 +76,15 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
    return index;
  },[rules]);
  const tree=useMemo(()=>{
-   const index=new Map<string,Map<string,Address[]>>();
-   for(const card of addresses){
-     const cities=index.get(card.project)??new Map<string,Address[]>();
-     const list=cities.get(card.city)??[];
-     list.push(card);
-     cities.set(card.city,list);
-     index.set(card.project,cities);
+   const index=new Map<string,string[]>();
+   for(const {project,city} of scopes){
+     const cities=index.get(project)??[];
+     cities.push(city);
+     index.set(project,cities);
    }
+   for(const cities of index.values())cities.sort();
    return index;
- },[addresses]);
+ },[scopes]);
  function codes(project:string,city:string,id:string|null):string[]{
  return byScope.get(scopeKey(project,city,id))??byScope.get(scopeKey(project,city,null))??allGroups;
  }
@@ -116,16 +141,15 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
  <div className="vmRow" style={{position:"sticky",top:0,background:"#f6f8fb",color:"#46576d",fontSize:13,zIndex:1}}>
  <input type="search" placeholder="Проект или город" value={q} onChange={e=>{search(e.target.value);setOpen({})}}/>
  {groups.map(([code,name])=><b key={code}>{name}</b>)}</div>
- {busy&&!addresses.length&&!error&&<p style={{padding:16}}>Загрузка…</p>}
+ {busy&&!scopes.length&&!error&&<p style={{padding:16}}>Загрузка…</p>}
  {projects.map(p=>{
- const list=tree.get(p)!;
- const cities=[...list.keys()].sort();
+ const cities=tree.get(p)!;
  const shown=cities.filter(c=>(p+" "+c).toLowerCase().includes(q.trim().toLowerCase()));
  if(!shown.length)return null;
  return <Fragment key={p}>{row(p,cities)}
  {(open[JSON.stringify([p,null,null])]??!!q.trim())&&shown.map(c=><Fragment key={c}>
  {row(p,[c],c)}
- {open[JSON.stringify([p,c,null])]&&list.get(c)?.map(a=>row(p,[c],c,a))}
+ {open[JSON.stringify([p,c,null])]&&<CityAddresses project={p} city={c} render={a=>row(p,[c],c,a)}/>}
  </Fragment>)}</Fragment>
  })}
  </div></div></details>

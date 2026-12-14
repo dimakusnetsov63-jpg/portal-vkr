@@ -113,7 +113,7 @@ function PortalShell() {
 
 export function PortalApp({ initialUser }: { initialUser: PortalUser }) {
   return (
-    <PortalProvider initialUser={initialUser}>
+    <PortalProvider key={initialUser.id} initialUser={initialUser}>
       <PortalShell />
     </PortalProvider>
   );

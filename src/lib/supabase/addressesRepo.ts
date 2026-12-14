@@ -24,17 +24,6 @@ function toUpdatePayload(patch: AddressUpdate): AddressesUpdatePayload {
   return patch as unknown as AddressesUpdatePayload;
 }
 
-/** All addresses (active and archived), newest first. Loaded once on mount — see PortalContext.refreshAddresses. */
-export async function listAddresses(): Promise<AddressRow[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("addresses")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data.map(asAddressRow);
-}
-
 export async function createAddress(input: AddressInsert): Promise<AddressRow> {
   const supabase = createClient();
   const { data, error } = await supabase.from("addresses").insert(toInsertPayload(input)).select().single();

@@ -1644,6 +1644,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      portal_address_read_snapshot: {
+        Args: { p_scope: string; p_day?: string; p_known?: string }
+        Returns: Json
+      }
       save_matrix_scopes: {
         Args: { p_project: string; p_rows: Json }
         Returns: undefined

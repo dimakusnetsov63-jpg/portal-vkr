@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AddressReadsContext, createAddressReads } from "./AddressReads";
 import { NAV_ITEMS } from "@/lib/portal/constants";
 import type { PortalPage, Toast, ToastType } from "@/lib/portal/types";
 import { clearPortalAccessToken } from "@/lib/supabase/accessToken";
@@ -55,7 +56,6 @@ import { demandRowMetaKey, mergeRowMetaPatch, type DemandRowStatus } from "@/com
 import {
   archiveAddress,
   createAddress,
-  listAddresses,
   restoreAddress,
   updateAddress,
 } from "@/lib/supabase/addressesRepo";
@@ -242,6 +242,8 @@ export function PortalProvider({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [currentUser, setCurrentUser] = useState<PortalUser>(initialUser);
+  const [addressReads] = useState(createAddressReads);
+  useEffect(() => () => addressReads.clear(), [addressReads]);
   // Стартовый раздел — первый доступный по матрице прав: у рекрутера
   // «Обзора» нет вовсе. Если недоступно вообще ничего (администратор может
   // отобрать у роли всё), берём первый пункт меню — открыть его не дадут ни
@@ -324,12 +326,13 @@ export function PortalProvider({
    */
   const applyOwnSectionPermission = useCallback(
     (section: string, permission: SectionPermission) => {
+      addressReads.clear();
       setCurrentUser((prev) => ({
         ...prev,
         permissions: { ...prev.permissions, [section]: permission },
       }));
     },
-    [],
+    [addressReads],
   );
 
   // Restore the active section from `?section=` once, after mount (client
@@ -388,6 +391,7 @@ export function PortalProvider({
   }, []);
 
   const signOut = useCallback(async () => {
+    addressReads.clear();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
@@ -397,7 +401,7 @@ export function PortalProvider({
     clearPortalAccessToken();
     router.replace("/login");
     router.refresh();
-  }, [router]);
+  }, [router, addressReads]);
 
   const candidatesRequested = useRef(false);
   const refreshRealCandidates = useCallback(async () => {
@@ -768,23 +772,41 @@ export function PortalProvider({
     [demandRowMeta, pushToast],
   );
 
+  const pendingAddresses = useRef<AbortController | null>(null);
   const refreshAddresses = useCallback(async () => {
+    pendingAddresses.current?.abort();
+    const request = new AbortController();
+    pendingAddresses.current = request;
     setAddressesLoading(true);
     setAddressesError(null);
     try {
-      setAddresses(await listAddresses());
+      const cards = await addressReads.registry(request.signal);
+      if (!request.signal.aborted) setAddresses(cards);
     } catch (e) {
-      setAddressesError(e instanceof Error ? e.message : "Не удалось загрузить адреса");
+      if (!request.signal.aborted) {
+        setAddresses([]);
+        setAddressesError(e instanceof Error ? e.message : "Не удалось загрузить адреса");
+      }
     } finally {
-      setAddressesLoading(false);
+      if (pendingAddresses.current === request) {
+        pendingAddresses.current = null;
+        setAddressesLoading(false);
+      }
     }
-  }, []);
+  }, [addressReads]);
 
   const needAddresses = routeReady && can("addresses") && (activePage === "addresses" || selectedAddressId !== null);
   useEffect(() => {
     if (!needAddresses) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on demand, not on application startup
     refreshAddresses();
+    return () => {
+      pendingAddresses.current?.abort();
+      pendingAddresses.current = null;
+      // On re-entry, wait for the viewer's new fingerprint before displaying any card.
+      setAddresses([]);
+      setAddressesLoading(true);
+    };
   }, [needAddresses, refreshAddresses]);
 
   const addAddress = useCallback(
@@ -1288,7 +1310,11 @@ export function PortalProvider({
     ],
   );
 
-  return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;
+  return (
+    <AddressReadsContext.Provider value={addressReads}>
+      <PortalContext.Provider value={value}>{children}</PortalContext.Provider>
+    </AddressReadsContext.Provider>
+  );
 }
 
 export function usePortal(): PortalContextValue {
