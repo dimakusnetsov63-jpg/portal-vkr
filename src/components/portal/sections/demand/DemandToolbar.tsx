@@ -1,6 +1,5 @@
 "use client";
 
-import { LavkaMap } from "./LavkaMap";
 import { CityFilter } from "@/components/portal/ui/CityFilter";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -128,7 +127,6 @@ export function DemandToolbar({
         Сегодня
       </Button>
 
-      <LavkaMap />
       <Button variant="primary" size="sm" onClick={onAdd}>
         <Icon name="plus" size={14} />
         Добавить потребность
