@@ -8,7 +8,6 @@ import { AccessPanel } from "./AccessPanel";
 import { AuditLogPanel } from "./AuditLogPanel";
 import { CandidateListsPanel } from "./CandidateListsPanel";
 import { ImportHistoryPanel } from "./ImportHistoryPanel";
-import { VisibilityMatrixPanel } from "./VisibilityMatrixPanel";
 import { TeamPanel } from "./TeamPanel";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./SettingsSection.module.css";
@@ -76,7 +75,6 @@ export function SettingsSection() {
               же гейтом: `portal_admin_set_section_permission` всё равно
               пускает только руководителя. */}
           {manageUsers && <AccessPanel />}
-          {manageUsers && <VisibilityMatrixPanel />}
         </div>
 
         <div className={styles.column}>
