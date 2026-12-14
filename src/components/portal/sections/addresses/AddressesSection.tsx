@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { snapshots, type Snapshot } from "@/lib/portal/lavkaData";
 import { CityFilter } from "@/components/portal/ui/CityFilter";
 import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
 import { usePortal } from "@/components/portal/context/PortalContext";
@@ -37,7 +38,7 @@ const EMPTY_FILTERS: Omit<AddressFilters, "showArchived"> = {
 
 export function AddressesSection() {
   const {
-    addresses,
+    addresses: allCards,
     addressesLoading,
     addressesError,
     refreshAddresses,
@@ -49,6 +50,25 @@ export function AddressesSection() {
     canEdit,
   } = usePortal();
 
+  const [day,setDay]=useState("");
+  const [daily,setDaily]=useState<{day:string; rows:Snapshot[]; failed?:boolean}>();
+  useEffect(()=>{
+    if(!day)return;
+    const controller=new AbortController();
+    snapshots(controller.signal,day).then(rows=>{
+      if(!controller.signal.aborted)setDaily({day,rows});
+    }).catch(()=>{if(!controller.signal.aborted)setDaily({day,rows:[],failed:true})});
+    return ()=>controller.abort();
+  },[day,allCards]);
+  const addresses=useMemo(()=>{
+    if(!day)return allCards;
+    if(daily?.day!==day)return [];
+    const byId=new Map(daily.rows.map(r=>[r.id,r]));
+    return allCards.filter(a=>byId.has(a.id)).map(a=>{
+      const r=byId.get(a.id)!;
+      return {...a,required_count:r.count,district:r.district,position:r.job,city:r.city};
+    });
+  },[allCards,day,daily]);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   // Сегментированный переключатель "Активные / Архив" — один экран, без
   // перехода между страницами (см. requirements/addresses.md).
@@ -132,6 +152,11 @@ export function AddressesSection() {
     <>
       <PageHead eyebrow="Подбор">Единая карточка объекта: потребность, статус набора и характеристики адреса.</PageHead>
 
+      <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:12,marginBottom:14}}>
+        <label>Лавка · Потребность на дату <input type="date" value={day} onChange={e=>{setDay(e.target.value);setDaily(undefined);setFilters(EMPTY_FILTERS);setShowArchived(false)}} style={{border:"1px solid #94a3b8",padding:6,borderRadius:8}}/></label>
+        {day && <><Button variant="ghost" size="sm" onClick={()=>setDay("")}>Все проекты · текущие данные</Button>
+        <span role="status">{daily?.day!==day?"Загрузка…":daily.failed?"Ошибка загрузки":daily.rows.length?"История Лавки. В карточке открываются текущие данные.":"Нет данных за выбранный день"}</span></>}
+      </div>
       {addressesLoading ? (
         <SkeletonCards count={3} className={styles.statGrid3} />
       ) : (
