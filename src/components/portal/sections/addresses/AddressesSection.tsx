@@ -21,7 +21,7 @@ import { ImportDemandModal } from "./ImportDemandModal";
 import { AddressesDashboard } from "./AddressesDashboard";
 import { AddressesTable } from "./AddressesTable";
 import { OBJECT_TYPE_LABELS, OBJECT_TYPES, PRIORITY_LEVELS, STATUS_LABELS, ADDRESS_STATUSES } from "./addressOptions";
-import { filterAddresses, type AddressFilters } from "./addressFilters";
+import { splitFilteredAddresses, type AddressFilters } from "./addressFilters";
 import { calculateAddressMetrics } from "./addressMetrics";
 
 const EMPTY_FILTERS: Omit<AddressFilters, "showArchived"> = {
@@ -131,12 +131,8 @@ export function AddressesSection() {
   // KPI не зависят от открытой вкладки — обе выборки считаются независимо от
   // неё. Но от самих фильтров (проект, город, должность, …) зависят все три
   // показателя: дашборд описывает выбранный срез, а не базу целиком.
-  const inWorkForKpi = useMemo(
-    () => filterAddresses(addresses, { ...filters, showArchived: false }),
-    [addresses, filters],
-  );
-  const outOfWorkForKpi = useMemo(
-    () => filterAddresses(addresses, { ...filters, showArchived: true }),
+  const { active: inWorkForKpi, archived: outOfWorkForKpi } = useMemo(
+    () => splitFilteredAddresses(addresses, filters),
     [addresses, filters],
   );
   const visibleRows = showArchived ? outOfWorkForKpi : inWorkForKpi;

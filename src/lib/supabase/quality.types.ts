@@ -67,6 +67,10 @@ export type QualityReviewMetricsRow = Pick<QualityReviewRow,
   "status" | "total_score" | "is_case" | "has_critical"
 >;
 
+export type QualitySummaryRow = QualityReviewMetricsRow & Pick<QualityReviewRow,
+  "id" | "version" | "review_date" | "project" | "group_scores"
+>;
+
 export type QualityScoreRow = ScoresTable["Row"];
 
 /** Шаблон целиком — то, с чем работает и форма проверки, и редактор шаблонов. */

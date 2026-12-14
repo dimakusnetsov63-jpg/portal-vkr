@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
  * track in sync, and keeps the fake track's inner width matching the real
  * content width so its thumb stays proportionally sized.
  */
-export function useHorizontalScrollSync() {
+export function useHorizontalScrollSync(mounted = true) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const fakeRef = useRef<HTMLDivElement>(null);
   const [innerWidth, setInnerWidth] = useState(0);
@@ -15,7 +15,7 @@ export function useHorizontalScrollSync() {
   useEffect(() => {
     const real = scrollRef.current;
     const fake = fakeRef.current;
-    if (!real || !fake) return;
+    if (!mounted || !real || !fake) return;
     let lock = false;
     const onRealScroll = () => {
       if (lock) return;
@@ -31,21 +31,23 @@ export function useHorizontalScrollSync() {
     };
     real.addEventListener("scroll", onRealScroll);
     fake.addEventListener("scroll", onFakeScroll);
+
+    // The width can change after render too (font load, resized sidebar, columns).
+    const measure = () => setInnerWidth(real.scrollWidth);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(real);
+    if (real.firstElementChild) observer?.observe(real.firstElementChild);
+    if (!observer) {
+      measure();
+      window.addEventListener("resize", measure);
+    }
     return () => {
+      observer?.disconnect();
+      if (!observer) window.removeEventListener("resize", measure);
       real.removeEventListener("scroll", onRealScroll);
       fake.removeEventListener("scroll", onFakeScroll);
     };
-  }, []);
-
-  // Re-measure after every render (cheap) so content changes (filters,
-  // scale toggle, collapse/expand) keep the fake scrollbar width accurate.
-  // setState bails out automatically when the value hasn't changed, so this
-  // intentionally has no dependency array.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const real = scrollRef.current;
-    if (real) setInnerWidth(real.scrollWidth);
-  });
+  }, [mounted]);
 
   return { scrollRef, fakeRef, innerWidth };
 }

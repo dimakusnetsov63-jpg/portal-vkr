@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
+import { candidateSuggestions } from "@/components/portal/sections/candidates/candidateFilters";
 import { NAV_ITEMS } from "@/lib/portal/constants";
 import { Icon } from "./Icon";
 import modal from "./Modal.module.css";
@@ -39,14 +40,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   }, [q, canSeeCandidates, ensureRealCandidates]);
   const candidateMatches = useMemo(() => {
     if (!q || !canSeeCandidates) return [];
-    return realCandidates
-      .filter(
-        (c) =>
-          c.full_name.toLowerCase().includes(q) ||
-          (c.external_id ?? "").toLowerCase().includes(q) ||
-          (c.phone ?? "").toLowerCase().includes(q),
-      )
-      .slice(0, 6);
+    return candidateSuggestions(realCandidates, q);
   }, [q, canSeeCandidates, realCandidates]);
 
   const hasResults = navMatches.length > 0 || candidateMatches.length > 0;

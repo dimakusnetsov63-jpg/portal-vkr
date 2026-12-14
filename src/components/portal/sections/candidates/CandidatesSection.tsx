@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -11,13 +12,13 @@ import { EmptyState, ErrorState, SkeletonCards, SkeletonRows } from "@/component
 import { activeListOptions, CANDIDATE_STAGES } from "@/lib/portal/candidateOptions";
 import { visibleProjectOptions } from "@/lib/auth/projectAccess";
 import primitives from "@/components/portal/ui/primitives.module.css";
-import { AddCandidateModal } from "./AddCandidateModal";
 import { CandidatesTable } from "./CandidatesTable";
 import { buildCandidatesCsv } from "./candidatesCsv";
 import { filterCandidates } from "./candidateFilters";
 import { calculateCandidateMetrics } from "./candidateMetrics";
 import styles from "./CandidatesSection.module.css";
 
+const AddCandidateModal = dynamic(() => import("./AddCandidateModal").then(m => m.AddCandidateModal), { ssr: false });
 const PAGE_SIZE = 20;
 
 export function CandidatesSection() {
@@ -96,7 +97,8 @@ export function CandidatesSection() {
     pushToast("Экспорт сформирован: vkr-candidates.csv");
   }
 
-  const visibleRows = filtered.slice(0, visible);
+  const visibleRows = useMemo(() => filtered.slice(0, visible), [filtered, visible]);
+  const loadMore = useCallback(() => setVisible(v => v + PAGE_SIZE), []);
 
   return (
     <>
@@ -223,7 +225,7 @@ export function CandidatesSection() {
               rows={visibleRows}
               total={filtered.length}
               onRowClick={openRealCandidateDrawer}
-              onLoadMore={() => setVisible((v) => v + PAGE_SIZE)}
+              onLoadMore={loadMore}
             />
           ))}
       </Panel>

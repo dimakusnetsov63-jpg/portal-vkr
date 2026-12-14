@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AddressRow } from "@/lib/supabase/addresses.types";
-import { filterAddresses, type AddressFilters } from "./addressFilters";
+import { filterAddresses, splitFilteredAddresses, type AddressFilters } from "./addressFilters";
 
 function makeAddress(overrides: Partial<AddressRow> = {}): AddressRow {
   return {
@@ -62,6 +62,19 @@ const noFilters: AddressFilters = {
   coordinator: "",
   showArchived: false,
 };
+
+it("partitions matching cards once and refreshes text for another day's snapshot", () => {
+  const active = makeAddress({ district: "Южный" });
+  const zero = makeAddress({ id: "2", required_count: 0 });
+  const archived = makeAddress({ id: "3", archived_at: "2026-01-01" });
+  const other = makeAddress({ id: "4", district: "Северный" });
+  const filters = { ...noFilters, search: "южн" };
+  expect(splitFilteredAddresses([active, zero, archived, other], filters)).toEqual({
+    active: [active], archived: [zero, archived],
+  });
+  const tomorrow = { ...active, district: "Северный" };
+  expect(splitFilteredAddresses([tomorrow], filters)).toEqual({ active: [], archived: [] });
+});
 
 describe("filterAddresses", () => {
   it("excludes archived addresses unless showArchived is true", () => {

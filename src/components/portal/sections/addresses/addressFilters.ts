@@ -1,4 +1,8 @@
+import { rowSearchText } from "@/lib/portal/rowSearch";
 import type { AddressObjectType, AddressRow, AddressStatus } from "@/lib/supabase/addresses.types";
+
+const searchText = rowSearchText<AddressRow>(a =>
+  [a.full_address, a.metro, a.district, a.city, a.coordinator_name, a.site_manager_name]);
 
 /** Active filter state for the addresses registry. */
 export interface AddressFilters {
@@ -53,25 +57,27 @@ export function isOutOfWork(address: AddressRow): boolean {
  * pick a field to search a known value in.
  */
 export function filterAddresses(addresses: AddressRow[], filters: AddressFilters): AddressRow[] {
+  const { active, archived } = splitFilteredAddresses(addresses, filters);
+  return filters.showArchived ? archived : active;
+}
+
+/** One pass for the active/archived tabs and their shared KPIs. */
+export function splitFilteredAddresses(addresses: AddressRow[], filters: Omit<AddressFilters, "showArchived">) {
   const q = filters.search.trim().toLowerCase();
-  return addresses.filter((a) => {
-    if (filters.showArchived !== isOutOfWork(a)) return false;
-    if (filters.project && a.project !== filters.project) return false;
-    if (filters.city && a.city !== filters.city) return false;
-    if (filters.position && (a.position ?? "") !== filters.position) return false;
-    if (filters.district && (a.district ?? "") !== filters.district) return false;
-    if (filters.metro && (a.metro ?? "") !== filters.metro) return false;
-    if (filters.objectType && a.object_type !== filters.objectType) return false;
-    if (filters.status && a.status !== filters.status) return false;
-    if (filters.priority && a.priority !== filters.priority) return false;
-    if (filters.coordinator && (a.coordinator_name ?? "") !== filters.coordinator) return false;
-    if (q) {
-      const haystack = [a.full_address, a.metro, a.district, a.city, a.coordinator_name, a.site_manager_name]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
+  const active: AddressRow[] = [];
+  const archived: AddressRow[] = [];
+  for (const a of addresses) {
+    if (filters.project && a.project !== filters.project) continue;
+    if (filters.city && a.city !== filters.city) continue;
+    if (filters.position && (a.position ?? "") !== filters.position) continue;
+    if (filters.district && (a.district ?? "") !== filters.district) continue;
+    if (filters.metro && (a.metro ?? "") !== filters.metro) continue;
+    if (filters.objectType && a.object_type !== filters.objectType) continue;
+    if (filters.status && a.status !== filters.status) continue;
+    if (filters.priority && a.priority !== filters.priority) continue;
+    if (filters.coordinator && (a.coordinator_name ?? "") !== filters.coordinator) continue;
+    if (q && !searchText(a).includes(q)) continue;
+    (isOutOfWork(a) ? archived : active).push(a);
+  }
+  return { active, archived };
 }

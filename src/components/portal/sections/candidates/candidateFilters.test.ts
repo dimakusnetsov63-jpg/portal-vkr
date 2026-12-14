@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candidate } from "@/lib/supabase/candidates.types";
-import { filterCandidates, type CandidateFilters } from "./candidateFilters";
+import { candidateSuggestions, filterCandidates, type CandidateFilters } from "./candidateFilters";
 
 /** Build a valid Candidate row; override only the fields a test cares about. */
 function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
@@ -36,6 +36,29 @@ function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
 }
 
 const NO_FILTERS: CandidateFilters = { search: "", project: "", stage: "", position: "", showArchived: false };
+
+it("keeps local search current after an edit with the same id", () => {
+  const original = makeCandidate({ city: "Тюмень" });
+  const updated = { ...original, city: "Самара" };
+  const query = { ...NO_FILTERS, search: "тюм" };
+  expect(filterCandidates([original], query)).toEqual([original]);
+  expect(filterCandidates([updated], query)).toEqual([]);
+  expect(filterCandidates([updated], { ...query, search: "Сам" })).toEqual([updated]);
+});
+
+it("limits global search to name, phone and external id and stops at six matches", () => {
+  const ignored = makeCandidate({ telegram_tag: "777", city: "777", max_tag: "777" });
+  const matches = [
+    makeCandidate({ phone: "+777" }),
+    makeCandidate({ external_id: "EX777", archived_at: "2026-01-01" }),
+    ...Array.from({ length: 4 }, (_, i) => makeCandidate({ full_name: "777 " + i })),
+  ];
+  const unread = makeCandidate();
+  Object.defineProperty(unread, "full_name", { get() { throw new Error("unnecessary scan"); } });
+  expect(candidateSuggestions([ignored, ...matches, unread], " 777 ")).toEqual(matches);
+  expect(candidateSuggestions(matches, "ex77")).toEqual([matches[1]]);
+  expect(candidateSuggestions([unread], " ")).toEqual([]);
+});
 
 describe("filterCandidates", () => {
   it("returns all (non-archived) candidates when no filters are set", () => {

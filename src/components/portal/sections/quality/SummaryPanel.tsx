@@ -5,7 +5,6 @@ import { Badge } from "@/components/portal/ui/Badge";
 import { useHorizontalScrollSync } from "@/components/portal/ui/useHorizontalScrollSync";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/portal/ui/StateViews";
 import {
-  listReviews,
   listQualityGroupTitles,
   listCriterionAnswers,
   type QualityCriterionAnswer,
@@ -16,7 +15,7 @@ import {
   loadScoreDistribution,
 } from "@/lib/supabase/qualityRepo";
 import type {
-  QualityReviewRow,
+  QualitySummaryRow,
   QualityBucketRow,
   QualityGroupReportRow,
   QualityMonthRow,
@@ -26,7 +25,7 @@ import type {
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
 import { formatPercent, scoreTone } from "./qualityOptions";
-import { buildReviewFilters, type QualityFilterState } from "./qualityFilters";
+import type { QualityFilterState } from "./qualityFilters";
 import { blockSnapshotTitles, reviewEmployeeKey } from "./qualityReport";
 import { blockColumns, buildSummary, summaryTotals } from "./qualitySummary";
 import { BlockBars } from "./BlockBars";
@@ -57,8 +56,20 @@ import { kindLabels } from "./qualityOptions";
  * повторить BUG-03, где средний взвешивали не на то поле и цифра на главном
  * экране тихо врала.
  */
-export function SummaryPanel({ filters, revision }: { filters: QualityFilterState; revision: number }) {
-  return filters.department !== "recruiter" ? <CoordinatorSummary key={filters.department} filters={filters} revision={revision} /> : <LegacySummary filters={filters} revision={revision} />;
+interface SummaryPanelProps {
+  filters: QualityFilterState;
+  revision: number;
+  rows: QualitySummaryRow[];
+  loading: boolean;
+  failed: boolean;
+  reload: () => void;
+}
+
+export function SummaryPanel(props: SummaryPanelProps) {
+  const { filters, revision } = props;
+  return filters.department !== "recruiter"
+    ? <CoordinatorSummary key={filters.department} {...props} />
+    : <LegacySummary filters={filters} revision={revision} />;
 }
 
 function LegacySummary({ filters, revision }: { filters: QualityFilterState; revision: number }) {
@@ -73,12 +84,10 @@ function LegacySummary({ filters, revision }: { filters: QualityFilterState; rev
   /** Сотрудник, раскрытый в разрезе по блокам. Строка сводки — вход в него. */
   const [openEmployee, setOpenEmployee] = useState<string | null>(null);
 
-  const { scrollRef, fakeRef, innerWidth } = useHorizontalScrollSync();
-
   const { dateFrom, dateTo, project, kind, department } = filters;
 
   const load = useCallback(() => {
-    let cancelled = false;
+    const request = new AbortController();
     setLoading(true);
     setFailed(false);
 
@@ -87,15 +96,15 @@ function LegacySummary({ filters, revision }: { filters: QualityFilterState; rev
     // КЦ и самоотказов по отдельности, а одним запросом их потом не
     // разделить — агрегат отдаёт сумму.
     Promise.all([
-      wanted === "refusal" ? [] : loadReport(dateFrom, dateTo, project || undefined, "call", department),
-      wanted === "call" ? [] : loadReport(dateFrom, dateTo, project || undefined, "refusal", department),
-      loadReportByGroup(dateFrom, dateTo, project || undefined, wanted, undefined, department),
-      loadReportByMonth(dateFrom, dateTo, project || undefined, wanted, department),
-      loadScoreDistribution(dateFrom, dateTo, project || undefined, wanted, department),
-      loadObjectionStats(dateFrom, dateTo, project || undefined, wanted, department),
+      wanted === "refusal" ? [] : loadReport(dateFrom, dateTo, project || undefined, "call", department, request.signal),
+      wanted === "call" ? [] : loadReport(dateFrom, dateTo, project || undefined, "refusal", department, request.signal),
+      loadReportByGroup(dateFrom, dateTo, project || undefined, wanted, undefined, department, request.signal),
+      loadReportByMonth(dateFrom, dateTo, project || undefined, wanted, department, request.signal),
+      loadScoreDistribution(dateFrom, dateTo, project || undefined, wanted, department, request.signal),
+      loadObjectionStats(dateFrom, dateTo, project || undefined, wanted, department, request.signal),
     ])
       .then(([call, refusal, byGroup, byMonth, byBucket, byObjection]) => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setCallReport(call);
         setRefusalReport(refusal);
         setGroups(byGroup);
@@ -104,21 +113,19 @@ function LegacySummary({ filters, revision }: { filters: QualityFilterState; rev
         setObjections(byObjection);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!request.signal.aborted) setFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!request.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [dateFrom, dateTo, project, kind, department, revision]);
+    return () => request.abort();
+  }, [dateFrom, dateTo, project, kind, department]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- загрузка агрегатов за период
     return load();
-  }, [load]);
+  }, [load, revision]);
 
   const rows = useMemo(() => buildSummary({ callReport, refusalReport, groups }), [callReport, refusalReport, groups]);
   const blocks = useMemo(() => blockColumns(groups), [groups]);
@@ -128,6 +135,8 @@ function LegacySummary({ filters, revision }: { filters: QualityFilterState; rev
     () => rows.find((row) => row.employee === openEmployee) ?? null,
     [rows, openEmployee],
   );
+
+  const { scrollRef, fakeRef, innerWidth } = useHorizontalScrollSync(!loading && !failed && rows.length > 0);
 
   if (loading) return <SkeletonRows rows={8} />;
   if (failed) return <ErrorState onRetry={load} />;
@@ -291,7 +300,7 @@ function LegacySummary({ filters, revision }: { filters: QualityFilterState; rev
   );
 }
 
-function coordinatorStats(rows: QualityReviewRow[]) {
+function coordinatorStats(rows: QualitySummaryRow[]) {
   const scores = rows.flatMap(r => r.total_score === null ? [] : [Number(r.total_score)]).sort((a,b)=>a-b);
   const n = scores.length;
   return { count: rows.length, scored: n, average: n ? scores.reduce((a,b)=>a+b,0)/n : null,
@@ -299,10 +308,7 @@ function coordinatorStats(rows: QualityReviewRow[]) {
     zero: scores.filter(v=>v===0).length, low: scores.filter(v=>v<60).length,
     people: new Set(rows.map(reviewEmployeeKey)).size };
 }
-function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revision:number}) {
-  const [rows,setRows]=useState<QualityReviewRow[]>([]);
-  const [loading,setLoading]=useState(true);
-  const [failed,setFailed]=useState(false);
+function CoordinatorSummary({ filters, revision, rows: filtered, loading, failed, reload }: SummaryPanelProps) {
   const [tab,setTab]=useState<"overview"|"employees"|"projects"|"compare"|"criteria">("overview");
   const [detail,setDetail]=useState<QualityCriterionAnswer[]>([]);
   const [detailBusy,setDetailBusy]=useState(false);
@@ -316,31 +322,11 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   const [sort,setSort]=useState("average");
   const {department}=filters;
   const manager=department==="manager";
-  const query = useMemo(() => buildReviewFilters(filters), [filters]);
-  const [refresh,setRefresh]=useState(0);
-  useEffect(()=>{
-    const request = new AbortController();
-    setLoading(true);setFailed(false);
-    async function run(){
-      const all:QualityReviewRow[]=[];
-      for(let offset=0;;){
-        const page=await listReviews(query,200,offset,request.signal);
-        if(request.signal.aborted)return;
-        all.push(...page.rows);offset+=page.rows.length;
-        if(!page.rows.length||offset>=page.total)break;
-      }
-      setRows(all);
-    }
-    void run().catch(()=>{if(!request.signal.aborted)setFailed(true);})
-      .finally(()=>{if(!request.signal.aborted)setLoading(false);});
-    return ()=>request.abort();
-  },[query,revision,refresh]);
-  const filtered = rows;
-  const total=coordinatorStats(filtered);
+  const total = useMemo(() => coordinatorStats(filtered), [filtered]);
   const fmt=(n:number|null)=>n===null?"—":n.toFixed(1);
   const pct=(n:number|null)=>n===null?"—":fmt(n)+"%";
-  const group=(rowKey:(r:QualityReviewRow)=>string, displayName=rowKey)=>{
-    const map=new Map<string,QualityReviewRow[]>();
+  const group=useCallback((rowKey:(r:QualitySummaryRow)=>string, displayName=rowKey)=>{
+    const map=new Map<string,QualitySummaryRow[]>();
     for (const row of filtered) {
       const key = rowKey(row);
       const items = map.get(key);
@@ -348,18 +334,19 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
       else map.set(key, [row]);
     }
     return [...map].map(([key,items])=>({key,name:displayName(items[0]),items,...coordinatorStats(items)})).sort((a,b)=>(sort==="count"?b.count-a.count:sort==="zero"?b.zero-a.zero:sort==="name"?a.name.localeCompare(b.name,"ru"):sort==="lowest"?(a.average??101)-(b.average??101):(b.average??-1)-(a.average??-1))||a.name.localeCompare(b.name,"ru"));
-  };
-  const employees=group(reviewEmployeeKey, r=>r.employee_name), projects=group(r=>r.project);
+  }, [filtered, sort]);
+  const employees = useMemo(() => group(reviewEmployeeKey, r => r.employee_name), [group]);
+  const projects = useMemo(() => group(r => r.project), [group]);
   const selectedEmployees = employees.filter(employee => selected.includes(employee.key));
   const selectedKeys = selectedEmployees.map(employee => employee.key);
   const observed=[...new Set(filtered.map(r=>r.review_date.slice(0,7)))].sort();
   const months:string[]=[];
   if(observed.length){const d=new Date(observed[0]+"-01T00:00:00Z");while(d.toISOString().slice(0,7)<=observed[observed.length-1]){months.push(d.toISOString().slice(0,7));d.setUTCMonth(d.getUTCMonth()+1);}}
   const monthLabel=(m:string)=>new Intl.DateTimeFormat("ru",{month:"short",year:"2-digit",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
-  const series=(name:string,items:QualityReviewRow[],key=name)=>({kind:key,label:name,points:months.map(month=>{const stat=coordinatorStats(items.filter(r=>r.review_date.startsWith(month)));return {month,label:monthLabel(month),value:stat.average,reviews:stat.count};})});
+  const series=(name:string,items:QualitySummaryRow[],key=name)=>({kind:key,label:name,points:months.map(month=>{const stat=coordinatorStats(items.filter(r=>r.review_date.startsWith(month)));return {month,label:monthLabel(month),value:stat.average,reviews:stat.count};})});
   const bars=(items:ReturnType<typeof group>)=>items.map(r=>({id:r.key,label:r.name,value:r.average,note:r.count+" проверок",baseline:total.average,delta:r.average===null||total.average===null?null:r.average-total.average}));
   const table=(items:ReturnType<typeof group>)=><div className={styles.coordinatorTable}><table className={primitives.table}><thead><tr><th>Название</th><th>Проверок</th><th>Средний балл</th><th>Медиана</th><th>Нулевых</th><th>Ниже 60</th><th>Сотрудников</th><th>Отклонение, п.п.</th></tr></thead><tbody>{items.map(r=><tr key={r.key}><td>{r.name}{r.scored<3&&<small> · мало данных</small>}</td><td>{r.count}</td><td><Badge color={scoreTone(r.average)}>{fmt(r.average)}</Badge></td><td>{fmt(r.median)}</td><td>{r.zero}</td><td>{r.low}</td><td>{r.people}</td><td>{fmt(r.average===null||total.average===null?null:r.average-total.average)}</td></tr>)}</tbody></table></div>;
-  const detailScope=JSON.stringify([revision,filtered.map(r=>[r.id,r.version]).sort()]);
+  const detailScope = useMemo(() => JSON.stringify([revision, filtered.map(r => [r.id, r.version]).sort()]), [revision, filtered]);
   const blockIds = useMemo(() => [...new Set(filtered.flatMap(row => Object.entries(row.group_scores ?? {})
     .filter(([, score]) => Number.isFinite(score))
     .map(([id]) => id)))], [filtered]);
@@ -387,22 +374,22 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
   },[tab,loading,failed,detailScope,filtered,blockIds]);
   const questions=new Map<string,{title:string;group:string;count:number;zero:number;one:number;two:number}>();
   const answeredReviews = new Set<string>();
-  if(detailKey===detailScope)for(const score of detail){
+  if(tab==="criteria" && detailKey===detailScope)for(const score of detail){
     answeredReviews.add(score.review_id);
     const key=JSON.stringify([score.item_id,score.item_title,score.group_title]);
     const q=questions.get(key)??{title:score.item_title,group:score.group_title,count:0,zero:0,one:0,two:0};
     q.count++;if(score.value===0)q.zero++;else if(score.value===1)q.one++;else q.two++;questions.set(key,q);
   }
-  const blockStats=(id:string,items:QualityReviewRow[])=>{
+  const blockStats=(id:string,items:QualitySummaryRow[])=>{
     const values=items.flatMap(r=>{const v=r.group_scores?.[id];return typeof v==="number"&&Number.isFinite(v)?[v]:[];});
     return {count:values.length,average:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,zero:values.filter(v=>v===0).length,low:values.filter(v=>v<60).length};
   };
-  const blockRows=blockIds.map(id=>({id,...blockStats(id,filtered)})).sort((a,b)=>(a.average??101)-(b.average??101));
+  const blockRows=tab!=="criteria"?[]:blockIds.map(id=>({id,...blockStats(id,filtered)})).sort((a,b)=>(a.average??101)-(b.average??101));
   const activeBlock=blockIds.includes(block)?block:blockRows[0]?.id;
   const blockTitle = (id: string) =>
     (detailKey === detailScope ? blockNames.get(id) : undefined) ?? ("Блок " + (blockIds.indexOf(id) + 1));
   if(loading)return <SkeletonRows rows={8}/>;
-  if(failed)return <ErrorState onRetry={()=>setRefresh(v=>v+1)}/>;
+  if(failed)return <ErrorState onRetry={reload}/>;
   return <div className={styles.coordinatorDashboard}>
     <div className={styles.coordinatorHeader}><h2>{manager?"Аналитика менеджеров":"Аналитика отдела реализации"}</h2></div>
     <p className={styles.fieldNote}>Завершённые проверки. Нулевые оценки учитываются, отсутствующие исключаются из среднего. Исторические даты могут быть приблизительными. Разные шаблоны ограничивают сопоставимость проектов.</p>
@@ -423,7 +410,7 @@ function CoordinatorSummary({filters,revision}:{filters:QualityFilterState;revis
         Неприменимые и пустые ответы исключены.
       </p>
       <button className={styles.coordinatorAction} type="button" disabled={detailBusy}
-        onClick={()=>setRefresh(v=>v+1)}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>
+        onClick={reload}>{detailBusy?"Загрузка…":"Обновить ответы"}</button>
       {detailError&&<p role="alert">Не удалось загрузить ответы. Повторите попытку.</p>}
       {detailKey===detailScope&&<>
         <p className={styles.fieldNote}>Проверок с ответами: {answeredReviews.size} из {total.count}.</p>

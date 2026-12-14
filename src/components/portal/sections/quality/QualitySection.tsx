@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { Button } from "@/components/portal/ui/Button";
 import { Icon } from "@/components/portal/ui/Icon";
@@ -13,16 +14,17 @@ import { listChecklists } from "@/lib/supabase/qualityRepo";
 import type { QualityChecklistRow, QualityDepartment, QualityKind, QualityReviewWithScores } from "@/lib/supabase/quality.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./QualitySection.module.css";
-import { ReviewDrawer } from "./ReviewDrawer";
-import { ManagerReviewForm } from "./ManagerReviewForm";
-import { ReviewFormModal } from "./ReviewFormModal";
 import { ReviewsTable } from "./ReviewsTable";
-import { ChecklistsPanel } from "./ChecklistsPanel";
-import { SummaryPanel } from "./SummaryPanel";
 import { DEPARTMENT_LABELS, kindLabels, QUALITY_KINDS, formatPercent } from "./qualityOptions";
 import { activePreset, PERIOD_PRESETS, type QualityTab } from "./qualityFilters";
 import { useQualityReviews } from "./useQualityReviews";
-import { exportQualityXlsx } from "./qualityExport";
+
+const ReviewDrawer = dynamic(() => import("./ReviewDrawer").then(m => m.ReviewDrawer), { ssr: false });
+const ManagerReviewForm = dynamic(() => import("./ManagerReviewForm").then(m => m.ManagerReviewForm), { ssr: false });
+const ReviewFormModal = dynamic(() => import("./ReviewFormModal").then(m => m.ReviewFormModal), { ssr: false });
+const PanelLoading = () => <SkeletonRows rows={8} />;
+const ChecklistsPanel = dynamic(() => import("./ChecklistsPanel").then(m => m.ChecklistsPanel), { ssr: false, loading: PanelLoading });
+const SummaryPanel = memo(dynamic(() => import("./SummaryPanel").then(m => m.SummaryPanel), { ssr: false, loading: PanelLoading }));
 
 /**
  * Раздел «Контроль качества» — оркестратор.
@@ -96,6 +98,7 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
     if (!filters.dateFrom || !filters.dateTo) { pushToast("Укажите начало и конец периода", "error"); return; }
     setExporting(true);
     try {
+      const { exportQualityXlsx } = await import("./qualityExport");
       await exportQualityXlsx(filters.dateFrom, filters.dateTo);
       pushToast("Excel-выгрузка готова");
     } catch (error) {
@@ -195,8 +198,8 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
               type="text"
               placeholder={department!=="recruiter"?"№ проверки или сотрудник":"Номер лида или сотрудник"}
               aria-label={sharedFilters ? "№ проверки или сотрудник" : undefined}
-              value={filters.search}
-              onChange={(event) => setFilter("search", event.target.value)}
+              value={registry.searchInput}
+              onChange={(event) => registry.setSearchInput(event.target.value)}
             />
           </div>
           )}
@@ -275,7 +278,16 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
           </div>
         )}
 
-        {onSummary && <SummaryPanel filters={filters} revision={registry.revision} />}
+        {onSummary && (
+          <SummaryPanel
+            filters={filters}
+            revision={registry.revision}
+            rows={registry.summaryRows}
+            loading={registry.summaryLoading}
+            failed={registry.summaryFailed}
+            reload={registry.reload}
+          />
+        )}
 
         {!onSummary && registry.loading && <SkeletonRows rows={9} />}
         {!onSummary && !registry.loading && registry.failed && <ErrorState onRetry={registry.reload} />}

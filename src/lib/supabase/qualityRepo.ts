@@ -14,6 +14,7 @@ import type {
   QualityReportRow,
   QualityReviewFilters,
   QualityReviewMetricsRow,
+  QualitySummaryRow,
   QualityReviewRow,
   QualityReviewWithScores,
   QualityScoreRow,
@@ -252,16 +253,28 @@ export async function listReviews(
   return { rows: (data ?? []).map(asReviewRow), total: count ?? 0 };
 }
 
-/** Показатели и варианты фильтров без загрузки ответов и снимков чек-листов. */
-export async function listReviewMetrics(
+const metricFields = "employee_name,city,reviewer_name,status,total_score,is_case,has_critical";
+
+/** Одна выборка для показателей и вариантов фильтров, без ответов и снимков чек-листов. */
+export function listReviewMetrics(filters: QualityReviewFilters, signal: AbortSignal) {
+  return readMetricsPages<QualityReviewMetricsRow>(filters, signal, metricFields);
+}
+
+export function listReviewSummary(filters: QualityReviewFilters, signal: AbortSignal) {
+  return readMetricsPages<QualitySummaryRow>(filters, signal,
+    metricFields + ",id,version,review_date,project,group_scores");
+}
+
+async function readMetricsPages<T extends QualityReviewMetricsRow>(
   filters: QualityReviewFilters,
   signal: AbortSignal,
-): Promise<QualityReviewMetricsRow[]> {
-  const fields = "employee_name,city,reviewer_name,status,total_score,is_case,has_critical";
+  fields: string,
+): Promise<T[]> {
   let columns = fields + ",quality_employee_id";
-  const rows: QualityReviewMetricsRow[] = [];
+  const rows: T[] = [];
   const pageSize = 200;
   for (let offset = 0;;) {
+    signal.throwIfAborted();
     const fetchPage = () => reviewQuery(filters, columns)
       .range(offset, offset + pageSize - 1)
       .abortSignal(signal);
@@ -272,10 +285,10 @@ export async function listReviewMetrics(
       response = await fetchPage();
     }
     if (response.error) throw toError(response.error);
-    const page = (response.data ?? []) as unknown as QualityReviewMetricsRow[];
+    const page = (response.data ?? []) as unknown as T[];
     rows.push(...page);
     offset += page.length;
-    if (page.length === 0 || offset >= (response.count ?? offset)) return rows;
+    if (page.length === 0 || (response.count != null ? offset >= response.count : page.length < pageSize)) return rows;
   }
 }
 
@@ -491,15 +504,17 @@ export async function loadReport(
   project?: string,
   kind?: QualityKind,
   department: QualityDepartment = "recruiter",
+  signal?: AbortSignal,
 ): Promise<QualityReportRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report_department", {
+  const query = supabase.rpc("portal_quality_report_department", {
     p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
     p_kind: kind ?? undefined,
   } as never);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return (data ?? []) as unknown as QualityReportRow[];
 }
@@ -518,9 +533,10 @@ export async function loadReportByGroup(
   kind?: QualityKind,
   employeeName?: string,
   department: QualityDepartment = "recruiter",
+  signal?: AbortSignal,
 ): Promise<QualityGroupReportRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report_by_group_department", {
+  const query = supabase.rpc("portal_quality_report_by_group_department", {
     p_department: department,
     p_from: from,
     p_to: to,
@@ -528,6 +544,7 @@ export async function loadReportByGroup(
     p_kind: kind ?? undefined,
     p_employee: employeeName ?? undefined,
   } as never);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return (data ?? []) as unknown as QualityGroupReportRow[];
 }
@@ -546,15 +563,17 @@ export async function loadReportByMonth(
   project?: string,
   kind?: QualityKind,
   department: QualityDepartment = "recruiter",
+  signal?: AbortSignal,
 ): Promise<QualityMonthRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_report_by_month_department", {
+  const query = supabase.rpc("portal_quality_report_by_month_department", {
     p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
     p_kind: kind ?? undefined,
   } as never);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return (data ?? []) as unknown as QualityMonthRow[];
 }
@@ -570,15 +589,17 @@ export async function loadObjectionStats(
   project?: string,
   kind?: QualityKind,
   department: QualityDepartment = "recruiter",
+  signal?: AbortSignal,
 ): Promise<QualityObjectionRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_objection_stats_department", {
+  const query = supabase.rpc("portal_quality_objection_stats_department", {
     p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
     p_kind: kind ?? undefined,
   } as never);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return (data ?? []) as unknown as QualityObjectionRow[];
 }
@@ -590,15 +611,17 @@ export async function loadScoreDistribution(
   project?: string,
   kind?: QualityKind,
   department: QualityDepartment = "recruiter",
+  signal?: AbortSignal,
 ): Promise<QualityBucketRow[]> {
   const supabase = createClient();
-  const { data, error } = await supabase.rpc("portal_quality_score_distribution_department", {
+  const query = supabase.rpc("portal_quality_score_distribution_department", {
     p_department: department,
     p_from: from,
     p_to: to,
     p_project: project ?? undefined,
     p_kind: kind ?? undefined,
   } as never);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw toError(error);
   return (data ?? []) as unknown as QualityBucketRow[];
 }

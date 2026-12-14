@@ -1,10 +1,67 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "./client";
-import { listCriterionAnswers, listQualityEmployeeHistory, type QualityCriterionAnswer } from "./qualityRepo";
+import { listCriterionAnswers, listQualityEmployeeHistory, listReviewSummary, listReviews, type QualityCriterionAnswer } from "./qualityRepo";
 
 vi.mock("./client", () => ({ createClient: vi.fn() }));
 
 afterEach(() => vi.resetAllMocks());
+
+describe("quality period reads", () => {
+  function setup() {
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn(),
+    };
+    vi.mocked(createClient).mockReturnValue({ from: vi.fn().mockReturnValue(query) } as unknown as ReturnType<typeof createClient>);
+    return query;
+  }
+
+  it("uses only summary columns, keeps zero and null, and reads all pages", async () => {
+    const query = setup();
+    const first = Array.from({ length: 200 }, (_, id) => ({ id, total_score: 0 }));
+    const last = { id: 200, total_score: null };
+    query.abortSignal.mockResolvedValueOnce({ data: first, count: 201 })
+      .mockResolvedValueOnce({ data: [last], count: 201 });
+    const signal = new AbortController().signal;
+    await expect(listReviewSummary({ department: "manager", status: "completed" }, signal))
+      .resolves.toEqual([...first, last]);
+    expect(query.eq).toHaveBeenCalledWith("department", "manager");
+    expect(query.eq).toHaveBeenCalledWith("status", "completed");
+    expect(query.is).toHaveBeenCalledWith("archived_at", null);
+    expect(query.range.mock.calls).toEqual([[0, 199], [200, 399]]);
+    expect(query.select.mock.calls[0][0].split(",").sort()).toEqual([
+      "id", "version", "review_date", "project", "group_scores", "quality_employee_id",
+      "employee_name", "city", "reviewer_name", "status", "total_score", "is_case", "has_critical",
+    ].sort());
+  });
+
+  it("keeps pre-directory compatibility and does not fetch another page on cancellation", async () => {
+    const query = setup();
+    const request = new AbortController();
+    query.abortSignal.mockResolvedValueOnce({ error: { code: "42703", message: "quality_employee_id" } })
+      .mockImplementationOnce(() => {
+        request.abort();
+        return { data: [{ id: 1 }], count: 203 };
+      });
+    await expect(listReviewSummary({ department: "coordinator" }, request.signal))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(query.select.mock.calls[1][0]).not.toContain("quality_employee_id");
+    expect(query.range.mock.calls).toEqual([[0, 199], [0, 199]]);
+  });
+
+  it("passes the cancellation signal to the registry request", async () => {
+    const query = setup();
+    const signal = new AbortController().signal;
+    query.abortSignal.mockResolvedValue({ data: [], count: 0 });
+    await listReviews({ department: "recruiter" }, 25, 50, signal);
+    expect(query.range).toHaveBeenCalledWith(50, 74);
+    expect(query.abortSignal).toHaveBeenCalledWith(signal);
+  });
+});
 
 it("загружает только ФИО и проект из всех страниц активных проверок отдела", async () => {
   const first = Array.from({ length: 200 }, (_, index) => ({ employee_name: "Сотрудник " + index, project: "А" }));

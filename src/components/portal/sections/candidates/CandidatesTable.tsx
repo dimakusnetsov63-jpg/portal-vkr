@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Badge } from "@/components/portal/ui/Badge";
 import { Button } from "@/components/portal/ui/Button";
 import { useHorizontalScrollSync } from "@/components/portal/ui/useHorizontalScrollSync";
@@ -9,7 +10,37 @@ import type { Candidate } from "@/lib/supabase/candidates.types";
 import primitives from "@/components/portal/ui/primitives.module.css";
 import styles from "./CandidatesSection.module.css";
 
-export function CandidatesTable({
+const CandidateRow = memo(function CandidateRow({ c, onRowClick }: {
+  c: Candidate;
+  onRowClick: (id: string) => void;
+}) {
+  return (
+    <tr onClick={() => onRowClick(c.id)}>
+      <td className={primitives.colSticky}>
+        <div className={primitives.nameCell}>
+          <div className={styles.avatarCell} style={{ background: avatarColor(c.full_name) }}>
+            {initials(c.full_name)}
+          </div>
+          {c.full_name}
+          {c.archived_at && <span className={styles.archivedNote}>(вышел)</span>}
+        </div>
+      </td>
+      <td>{c.project}</td>
+      <td>{c.city || "—"}</td>
+      <td>{c.position || "—"}</td>
+      <td>
+        <Badge color={stageColor(c.stage)}>{c.stage ?? "Не начал"}</Badge>
+      </td>
+      <td className={primitives.muted}>{c.recruiter || "—"}</td>
+      <td className={primitives.muted}>{c.manager || "—"}</td>
+      <td className={primitives.muted}>{c.coordinator || "—"}</td>
+      <td className={`${primitives.mono} ${primitives.muted}`}>{c.external_id || "—"}</td>
+      <td className={primitives.mono}>{c.first_shift_at ? fmtDateTime(new Date(c.first_shift_at)) : "—"}</td>
+    </tr>
+  );
+});
+
+export const CandidatesTable = memo(function CandidatesTable({
   rows,
   total,
   onRowClick,
@@ -44,28 +75,7 @@ export function CandidatesTable({
           </thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.id} onClick={() => onRowClick(c.id)}>
-                <td className={primitives.colSticky}>
-                  <div className={primitives.nameCell}>
-                    <div className={styles.avatarCell} style={{ background: avatarColor(c.full_name) }}>
-                      {initials(c.full_name)}
-                    </div>
-                    {c.full_name}
-                    {c.archived_at && <span className={styles.archivedNote}>(вышел)</span>}
-                  </div>
-                </td>
-                <td>{c.project}</td>
-                <td>{c.city || "—"}</td>
-                <td>{c.position || "—"}</td>
-                <td>
-                  <Badge color={stageColor(c.stage)}>{c.stage ?? "Не начал"}</Badge>
-                </td>
-                <td className={primitives.muted}>{c.recruiter || "—"}</td>
-                <td className={primitives.muted}>{c.manager || "—"}</td>
-                <td className={primitives.muted}>{c.coordinator || "—"}</td>
-                <td className={`${primitives.mono} ${primitives.muted}`}>{c.external_id || "—"}</td>
-                <td className={primitives.mono}>{c.first_shift_at ? fmtDateTime(new Date(c.first_shift_at)) : "—"}</td>
-              </tr>
+              <CandidateRow key={c.id} c={c} onRowClick={onRowClick} />
             ))}
           </tbody>
         </table>
@@ -87,4 +97,4 @@ export function CandidatesTable({
       </footer>
     </div>
   );
-}
+});
