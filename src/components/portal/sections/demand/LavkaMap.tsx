@@ -128,7 +128,7 @@ function Archive({ html }: { html: string }) {
       html.replace(
         "</body>",
         `<script>
-const resizeReport = () => parent.postMessage({lavkaHeight: Math.ceil(document.body.getBoundingClientRect().height + 40)}, "*");
+const resizeReport = () => parent.postMessage({lavkaHeight: Math.ceil(document.body.getBoundingClientRect().height + 52)}, "*");
 new ResizeObserver(resizeReport).observe(document.body);
 resizeReport();
 document.getElementById("weeklyTable").addEventListener("click", e => {
