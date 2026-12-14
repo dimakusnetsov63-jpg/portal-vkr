@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/portal/ui/Button";
 
 type Point = { x: number; y: number };
 type Place = {
@@ -104,126 +104,143 @@ async function loadArchive(signal: AbortSignal) {
   ).text();
 }
 
-export function LavkaMap() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const request = useRef<AbortController | null>(null);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof history>>>();
+function Archive({ html }: { html: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      const node = frame.current;
+      if (
+        !node ||
+        event.source !== node.contentWindow ||
+        event.origin !== "null"
+      )
+        return;
+      const height = event.data?.lavkaHeight;
+      if (Number.isFinite(height) && height > 0 && height < 100000)
+        node.style.height = height + "px";
+      if (event.data?.lavkaTop) node.scrollIntoView({ block: "start" });
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
+  const source = useMemo(
+    () =>
+      html.replace(
+        "</body>",
+        `<script>
+const resizeReport = () => parent.postMessage({lavkaHeight: Math.ceil(document.body.getBoundingClientRect().height + 40)}, "*");
+new ResizeObserver(resizeReport).observe(document.body);
+resizeReport();
+document.getElementById("weeklyTable").addEventListener("click", e => {
+  if (e.target.closest("button")) parent.postMessage({lavkaTop:true},"*");
+});
+</script></body>`,
+      ),
+    [html],
+  );
+  return (
+    <iframe
+      ref={frame}
+      title="Лавка — потребность по районам и неделям"
+      sandbox="allow-scripts allow-downloads"
+      referrerPolicy="no-referrer"
+      srcDoc={source}
+      style={{
+        width: "100%",
+        height: "85dvh",
+        display: "block",
+        border: 0,
+        scrollMarginTop: 90,
+      }}
+    />
+  );
+}
+
+function DataView({ live }: { live: boolean }) {
+  const [result, setResult] = useState<
+    Awaited<ReturnType<typeof history>> | string
+  >();
   const [failed, setFailed] = useState(false);
-  const [archive, setArchive] = useState<string>();
-  const [live, setLive] = useState(false);
-  function open(showLive = false) {
-    request.current?.abort();
-    setLive(showLive);
-    setArchive(undefined);
-    dialog.current?.showModal();
+  useEffect(() => {
     const controller = new AbortController();
-    request.current = controller;
-    setFailed(false);
-    setResult(undefined);
-    (showLive ? history(controller.signal) : loadArchive(controller.signal))
+    const signal = controller.signal;
+    (live ? history(signal) : loadArchive(signal))
       .then((data) => {
-        if (controller.signal.aborted) return;
-        if (typeof data === "string") setArchive(data);
-        else setResult(data);
+        if (!signal.aborted) setResult(data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+        if (!signal.aborted) setFailed(true);
       });
-  }
+    return () => controller.abort();
+  }, [live]);
+  if (failed)
+    return (
+      <p role="alert">
+        Не удалось загрузить отчёт. Проверьте подключение и повторите попытку.
+      </p>
+    );
+  if (result === undefined) return <p role="status">Загрузка отчёта…</p>;
+  if (typeof result === "string")
+    return result ? (
+      <Archive html={result} />
+    ) : (
+      <p>
+        Нет доступа к отчёту. Проверьте права на «Потребность» и проект «Яндекс
+        Лавка».
+      </p>
+    );
+  return result.weeks.length ? (
+    <Report {...result} />
+  ) : (
+    <p>Нет доступной истории по адресам Лавки.</p>
+  );
+}
+
+export function LavkaMap() {
+  const [live, setLive] = useState(false);
+  const [revision, reload] = useState(0);
   return (
-    <>
-      <Button variant="ghost" size="sm" onClick={() => open()}>
-        Аналитика по карте
-      </Button>
-      <dialog
-        ref={dialog}
-        aria-label="Аналитика по карте"
-        onClose={() => request.current?.abort()}
-        style={{
-          margin: "auto",
-          width: 1120,
-          maxWidth: "96vw",
-          maxHeight: "94dvh",
-          borderRadius: 18,
-          padding: 20,
-          background: "white",
-          color: "#192d42",
-          fontSize: 14,
-          textAlign: "left",
-          whiteSpace: "normal",
-        }}
+    <section
+      style={{
+        width: "100%",
+        minWidth: 0,
+        background: "white",
+        color: "#192d42",
+        padding: "clamp(10px,2vw,24px)",
+        borderRadius: 16,
+      }}
+    >
+      <h2 style={{ fontWeight: 700, fontSize: 22, marginBottom: 14 }}>
+        Яндекс Лавка · Потребность по адресам
+      </h2>
+      <div
+        style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}
       >
-        <header
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 14,
-          }}
+        {[false, true].map((mode) => (
+          <button
+            type="button"
+            key={String(mode)}
+            aria-pressed={live === mode}
+            style={{
+              ...control,
+              background: mode === live ? "#075985" : "white",
+              color: mode === live ? "white" : "#192d42",
+            }}
+            onClick={() => setLive(mode)}
+          >
+            {mode ? "История портала" : "Аналитика по карте · 20.10–07.12.2026"}
+          </button>
+        ))}
+        <button
+          type="button"
+          style={control}
+          onClick={() => reload((v) => v + 1)}
         >
-          <strong style={{ fontSize: 20 }}>
-            Лавка · Потребность по адресам
-          </strong>
-          <button
-            type="button"
-            style={control}
-            onClick={() => dialog.current?.close()}
-          >
-            Закрыть
-          </button>
-        </header>
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            flexWrap: "wrap",
-            marginBottom: 10,
-          }}
-        >
-          <button
-            type="button"
-            aria-pressed={!live}
-            style={{ ...control, background: !live ? "#dbeafe" : "white" }}
-            onClick={() => open()}
-          >
-            Карта районов · 20.10–07.12.2026
-          </button>
-          <button
-            type="button"
-            aria-pressed={live}
-            style={{ ...control, background: live ? "#dbeafe" : "white" }}
-            onClick={() => open(true)}
-          >
-            История портала
-          </button>
-        </div>
-        {failed ? (
-          <button type="button" style={control} onClick={() => open(live)}>
-            Не удалось загрузить историю. Повторить
-          </button>
-        ) : !live ? (
-          archive === undefined ? (
-            "Загрузка карты…"
-          ) : !archive ? (
-            "Отчёт недоступен."
-          ) : (
-            <iframe
-              title="Лавка — потребность по районам и неделям"
-              sandbox="allow-scripts allow-downloads"
-              referrerPolicy="no-referrer"
-              srcDoc={archive}
-              style={{ width: "100%", height: "72dvh", border: 0 }}
-            />
-          )
-        ) : !result ? (
-          "Загрузка истории…"
-        ) : !result.weeks.length ? (
-          "Нет доступной истории по адресам Лавки."
-        ) : (
-          <Report {...result} />
-        )}
-      </dialog>
-    </>
+          Обновить
+        </button>
+      </div>
+      <DataView key={String(live) + revision} live={live} />
+    </section>
   );
 }
 
