@@ -65,6 +65,7 @@ export type Database = {
       }
       address_demand_history: {
         Row: {
+          lavka_items?: Json | null
           address_id: string
           city: string
           created_at: string
@@ -77,6 +78,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          lavka_items?: Json | null
           address_id: string
           city: string
           created_at?: string
@@ -89,6 +91,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          lavka_items?: Json | null
           address_id?: string
           city?: string
           created_at?: string
@@ -119,6 +122,7 @@ export type Database = {
       }
       addresses: {
         Row: {
+          lavka_aliases?: string[]
           archived_at: string | null
           city: string
           coordinator_comment: string | null
@@ -160,6 +164,7 @@ export type Database = {
           updated_by_login: string | null
         }
         Insert: {
+          lavka_aliases?: string[]
           archived_at?: string | null
           city: string
           coordinator_comment?: string | null
@@ -201,6 +206,7 @@ export type Database = {
           updated_by_login?: string | null
         }
         Update: {
+          lavka_aliases?: string[]
           archived_at?: string | null
           city?: string
           coordinator_comment?: string | null

@@ -12,6 +12,7 @@ import type { DemandImportRow, RowError } from "./types";
  */
 export type RawImportRow = {
   rowNumber: number;
+  lavka?: { key: string; schedule: string; district: string; standard: string; sourceDate: string };
   project: string;
   city: string;
   position: string;
