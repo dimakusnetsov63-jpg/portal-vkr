@@ -22,7 +22,7 @@ export function VisibilityMatrixPanel(){
  const [addresses,setAddresses]=useState<Address[]>([]);
  const [rules,setRules]=useState<Rule[]>([]);
  const [query,setQuery]=useState(""); const [busy,setBusy]=useState(true); const [saving,setSaving]=useState<string|null>(null);
- const db=createClient();
+ const db=createClient() as any;
  useEffect(()=>{let live=true;(async()=>{const [g,a,r]=await Promise.all([
   db.from("visibility_groups").select("code,label").order("label"),
   db.from("addresses").select("id,project,city,full_address").is("archived_at",null).order("project").order("city").order("full_address").range(0,4999),
