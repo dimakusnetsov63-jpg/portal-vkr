@@ -81,20 +81,50 @@ const control = {
   cursor: "pointer",
 };
 
+async function loadArchive(signal: AbortSignal) {
+  const { data, error } = await createClient()
+    .from("demand_map_reports")
+    .select("gzip_base64")
+    .eq("report_id", "lavka-20261207")
+    .abortSignal(signal)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return "";
+  const bytes = Uint8Array.from(atob(data.gzip_base64), (c) => c.charCodeAt(0));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hex = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  if (
+    hex !== "aabaecc6ff27c3206875dff167065130230d543da778440879c82727f7c36319"
+  )
+    throw new Error("Неверная контрольная сумма отчёта");
+  return new Response(
+    new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+  ).text();
+}
+
 export function LavkaMap() {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [result, setResult] = useState<Awaited<ReturnType<typeof history>>>();
   const [failed, setFailed] = useState(false);
-  function open() {
+  const [archive, setArchive] = useState<string>();
+  const [live, setLive] = useState(false);
+  function open(showLive = false) {
+    request.current?.abort();
+    setLive(showLive);
+    setArchive(undefined);
     dialog.current?.showModal();
     const controller = new AbortController();
     request.current = controller;
     setFailed(false);
     setResult(undefined);
-    history(controller.signal)
+    (showLive ? history(controller.signal) : loadArchive(controller.signal))
       .then((data) => {
-        if (!controller.signal.aborted) setResult(data);
+        if (controller.signal.aborted) return;
+        if (typeof data === "string") setArchive(data);
+        else setResult(data);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -102,7 +132,7 @@ export function LavkaMap() {
   }
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={open}>
+      <Button variant="ghost" size="sm" onClick={() => open()}>
         Аналитика по карте
       </Button>
       <dialog
@@ -142,10 +172,49 @@ export function LavkaMap() {
             Закрыть
           </button>
         </header>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            flexWrap: "wrap",
+            marginBottom: 10,
+          }}
+        >
+          <button
+            type="button"
+            aria-pressed={!live}
+            style={{ ...control, background: !live ? "#dbeafe" : "white" }}
+            onClick={() => open()}
+          >
+            Карта районов · 20.10–07.12.2026
+          </button>
+          <button
+            type="button"
+            aria-pressed={live}
+            style={{ ...control, background: live ? "#dbeafe" : "white" }}
+            onClick={() => open(true)}
+          >
+            История портала
+          </button>
+        </div>
         {failed ? (
-          <button type="button" style={control} onClick={open}>
+          <button type="button" style={control} onClick={() => open(live)}>
             Не удалось загрузить историю. Повторить
           </button>
+        ) : !live ? (
+          archive === undefined ? (
+            "Загрузка карты…"
+          ) : !archive ? (
+            "Отчёт недоступен."
+          ) : (
+            <iframe
+              title="Лавка — потребность по районам и неделям"
+              sandbox="allow-scripts allow-downloads"
+              referrerPolicy="no-referrer"
+              srcDoc={archive}
+              style={{ width: "100%", height: "72dvh", border: 0 }}
+            />
+          )
         ) : !result ? (
           "Загрузка истории…"
         ) : !result.weeks.length ? (
