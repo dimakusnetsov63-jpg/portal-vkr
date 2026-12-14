@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   snapshots,
   periods,
@@ -150,8 +150,6 @@ export function LavkaMap() {
   const [day, setDay] = useState("");
   const [district, select] = useState("");
   const [query, search] = useState("");
-  const top = useRef<HTMLDivElement>(null),
-    detail = useRef<HTMLDivElement>(null);
   const all = useMemo(() => expand(records ?? []), [records]);
   const cities = [
     ...new Set(["Москва", "Санкт-Петербург", ...all.map((r) => r.city)]),
@@ -222,12 +220,14 @@ export function LavkaMap() {
   function pick(name: string) {
     select(name === district ? "" : name);
     search("");
-    detail.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    document
+      .getElementById("lavka-detail")
+      ?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   function choose(w: string) {
     setPeriod(w);
     reset();
-    top.current?.scrollIntoView({ block: "start" });
+    document.getElementById("lavka-top")?.scrollIntoView({ block: "start" });
   }
   function bars(data: Row[], rank = false) {
     const list = groups(data, rank ? (r) => r.district : schedule, byKey);
@@ -270,7 +270,7 @@ export function LavkaMap() {
     ["Лидер", districts[0]?.name || "—"],
   ];
   return (
-    <div className={css.page} ref={top}>
+    <div className={css.page} id="lavka-top">
       <section>
         <div className={css.line}>
           <div>
@@ -417,7 +417,7 @@ export function LavkaMap() {
               {bars(rows, true)}
             </section>
           </div>
-          <section ref={detail}>
+          <section id="lavka-detail">
             <div className={css.line}>
               <h3>{district || "Все адреса по убыванию спроса"}</h3>
               <button type="button" onClick={() => csv([head, ...cells])}>
@@ -480,7 +480,7 @@ export function LavkaMap() {
                     onClick={() => {
                       reset();
                       setDay(day === d.name ? "" : d.name);
-                      top.current?.scrollIntoView();
+                      document.getElementById("lavka-top")?.scrollIntoView();
                     }}
                   >
                     <b>{d.value}</b>
