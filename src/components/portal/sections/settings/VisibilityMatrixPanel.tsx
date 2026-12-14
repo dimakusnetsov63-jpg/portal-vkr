@@ -1,99 +1,99 @@
 "use client";
-
-import {Fragment,useEffect,useMemo,useState} from "react";
+import {Fragment,useState,useEffect,useMemo} from "react";
 import {createClient} from "@/lib/supabase/client";
-import {Panel,PanelBody,PanelHead} from "@/components/portal/ui/Panel";
-
-type Group={code:string;label:string};
 type Address={id:string;project:string;city:string;full_address:string};
 type Rule={project:string;city:string;address_id:string|null;group_code:string;visible:boolean};
-type User={id:string;full_name:string;login:string};
-
-const templates=[
- {label:"Всем",groups:["bragin","marketing","contractors"]},
- {label:"Только Брагин",groups:["bragin"]},
- {label:"Только Маркетинг",groups:["marketing"]},
- {label:"Только Подрядчики",groups:["contractors"]},
- {label:"Брагин + Маркетинг",groups:["bragin","marketing"]},
- {label:"Маркетинг + Подрядчики",groups:["marketing","contractors"]},
-];
-
+const groups=[["marketing","Маркетинг"],["contractors","Подрядчики"],["bragin","Брагин"]];
 export function VisibilityMatrixPanel(){
- const db=createClient() as any;
- const [groups,setGroups]=useState<Group[]>([]);
+ const db=useMemo(()=>createClient() as any,[]);
  const [addresses,setAddresses]=useState<Address[]>([]);
  const [rules,setRules]=useState<Rule[]>([]);
- const [users,setUsers]=useState<User[]>([]);
- const [members,setMembers]=useState<Record<string,string[]>>({});
- const [openProjects,setOpenProjects]=useState<Record<string,boolean>>({});
- const [openCities,setOpenCities]=useState<Record<string,boolean>>({});
- const [query,setQuery]=useState("");
- const [loading,setLoading]=useState(true);
- const [saving,setSaving]=useState<string|null>(null);
-
- useEffect(()=>{let active=true;
-  (async()=>{
-   const [g,a,r,u,m]=await Promise.all([
-    db.from("visibility_groups").select("code,label").order("label"),
-    db.from("addresses").select("id,project,city,full_address").is("archived_at",null).order("project").order("city").order("full_address").range(0,4999),
-    db.from("visibility_rules").select("project,city,address_id,group_code,visible"),
-    db.rpc("portal_admin_list_users"),
-    db.from("visibility_group_members").select("group_code,user_id"),
-   ]);
-   if(!active)return;
-   setGroups(g.data??[]);setAddresses(a.data??[]);setRules(r.data??[]);setUsers((u.data??[]) as User[]);
-   const map:Record<string,string[]>={};
-   for(const row of (m.data??[]) as {group_code:string;user_id:string}[])(map[row.group_code]??=[]).push(row.user_id);
-   setMembers(map);setLoading(false);
-  })();
-  return()=>{active=false;};
- },[]);
-
- const projects=useMemo(()=>Array.from(new Set(addresses.map(a=>a.project))).sort(),[addresses]);
- const citiesFor=(project:string)=>Array.from(new Set(addresses.filter(a=>a.project===project).map(a=>a.city))).sort();
- const addressesFor=(project:string,city:string)=>addresses.filter(a=>a.project===project&&a.city===city);
- const matches=(a:Address)=>!query.trim()||[a.project,a.city,a.full_address].join(" ").toLowerCase().includes(query.trim().toLowerCase());
-
- function codesFor(project:string,city:string,address_id:string|null){
-  return new Set(rules.filter(r=>r.project===project&&r.city===city&&r.address_id===address_id&&r.visible).map(r=>r.group_code));
+ const [open,setOpen]=useState<Record<string,boolean>>({});
+ const [busy,setBusy]=useState(true);
+ const [error,setError]=useState("");
+ const [q,search]=useState("");
+ useEffect(()=>{
+ async function read(table:string,fields:string){
+ const rows=[];
+ for(let i=0;;i+=500){
+ const {data,error}=await db.from(table).select(fields).order("id").range(i,i+499);
+ if(error)throw error;
+ rows.push(...data);
+ if(data.length<500)return rows;
+ }}
+ Promise.all([read("addresses","id,project,city,full_address,archived_at"),read("visibility_rules","project,city,address_id,group_code,visible")]).then(([a,r])=>{
+ setAddresses(a.filter(x=>!x.archived_at).sort((a,b)=>a.full_address?.localeCompare(b.full_address)));
+ setRules(r);setBusy(false)
+ }).catch(()=>setError("Не удалось загрузить права. Обновите страницу."));
+ },[db]);
+ function codes(project:string,city:string,id:string|null):string[]{
+ const rows=rules.filter(r=>r.project===project&&r.city===city&&r.address_id===id);
+ return rows.length?rows.filter(r=>r.visible).map(r=>r.group_code):id?codes(project,city,null):groups.map(g=>g[0]);
  }
- function effectiveCity(project:string,city:string){
-  const cityRules=rules.filter(r=>r.project===project&&r.city===city&&r.address_id===null);
-  return cityRules.length?new Set(cityRules.filter(r=>r.visible).map(r=>r.group_code)):new Set(groups.map(g=>g.code));
+ async function save(project:string,cities:string[],id:string|null,code:string,on:boolean){
+ setBusy(true);setError("");
+ const rows=cities.map(city=>{
+ const next=new Set(codes(project,city,id));
+ if(on)next.add(code);else next.delete(code);
+ return {city,address_id:id,codes:[...next]};
+ });
+ try{
+ const result=await db.rpc("save_matrix_scopes",{p_project:project,p_rows:rows});
+ if(result.error)throw result.error;
+ setRules(old=>[...old.filter(r=>r.project!==project||!cities.includes(r.city)||r.address_id!==id),
+ ...rows.flatMap(row=>groups.map(([group_code])=>({project,city:row.city,address_id:id,group_code,visible:row.codes.includes(group_code)})))]);
+ }catch{setError("Изменения не сохранены. Попробуйте ещё раз.")}finally{setBusy(false)}
  }
- async function saveScope(project:string,city:string,address_id:string|null,codes:string[]){
-  const key=address_id??project+"|"+city;
-  setSaving(key);
-  const remove=db.from("visibility_rules").delete().eq("project",project).eq("city",city);
-  if(address_id===null) await remove.is("address_id",null);
-  else await remove.eq("address_id",address_id);
-  if(codes.length)await db.from("visibility_rules").insert(codes.map(group_code=>({project,city,address_id,group_code,visible:true})));
-  setRules(old=>[...old.filter(r=>!(r.project===project&&r.city===city&&r.address_id===address_id)),...codes.map(group_code=>({project,city,address_id,group_code,visible:true}))]);
-  setSaving(null);
+ function row(project:string,cities:string[],city?:string,a?:Address){
+ const key=JSON.stringify([project,city,a?.id]);
+ const label=a?.full_address||city||project;
+ const expanded=open[key]??(!city&&!!q.trim());
+ return <div className="vmRow" key={key}>
+ {a?<span style={{paddingLeft:52,color:"#526279"}}>{label}</span>:
+ <button type="button" aria-expanded={expanded} style={{paddingLeft:city?30:4,fontWeight:city?450:650}} onClick={()=>setOpen(o=>({...o,[key]:!expanded}))}>
+ <svg width="16" height="16" viewBox="0 0 16 16" style={{transform:expanded?"rotate(90deg)":"none",transition:"transform .15s"}}><path d="M6 4l4 4-4 4" stroke="#718096" strokeWidth="1.6" fill="none"/></svg>{label}
+ </button>}
+ {groups.map(([code,name])=>{
+ const count=cities.filter(c=>codes(project,c,a?.id??null).includes(code)).length;
+ return <label key={code}><input type="checkbox" aria-label={label+" · "+name} disabled={busy} checked={count===cities.length}
+ ref={el=>{if(el)el.indeterminate=count>0&&count<cities.length}}
+ onChange={e=>save(project,cities,a?.id??null,code,e.target.checked)}/></label>
+ })}
+ </div>
  }
- async function toggle(group:string,project:string,city:string,address_id:string|null){
-  const current=address_id===null?codesFor(project,city,null):codesFor(project,city,address_id);
-  const next=new Set(current);next.has(group)?next.delete(group):next.add(group);
-  await saveScope(project,city,address_id,Array.from(next));
- }
- async function toggleMember(group_code:string,user_id:string,checked:boolean){
-  if(checked)await db.from("visibility_group_members").upsert({group_code,user_id});
-  else await db.from("visibility_group_members").delete().eq("group_code",group_code).eq("user_id",user_id);
-  setMembers(old=>({...old,[group_code]:checked?[...new Set([...(old[group_code]??[]),user_id])]:(old[group_code]??[]).filter(id=>id!==user_id)}));
- }
- if(loading)return <Panel><PanelHead><h3>Матрица доступа</h3></PanelHead><PanelBody><p>Загрузка…</p></PanelBody></Panel>;
- return <Panel>
-  <PanelHead><h3>Матрица доступа к потребности</h3><p>Сначала проект, затем город. Адресные исключения скрыты внутри города.</p></PanelHead>
-  <PanelBody>
-   <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:12}}><input style={{flex:1}} placeholder="Поиск проекта, города или адреса" value={query} onChange={e=>setQuery(e.target.value)}/><span>{addresses.filter(matches).length} адресов</span></div>
-   <div style={{overflowX:"auto"}}><table><thead><tr><th style={{textAlign:"left"}}>Проект / город</th>{groups.map(g=><th key={g.code}>{g.label}</th>)}<th>Адреса</th></tr></thead><tbody>
-    {projects.map(project=>{const cities=citiesFor(project).filter(city=>addressesFor(project,city).some(matches));if(!cities.length)return null;return <Fragment key={project}>
-      <tr><th colSpan={groups.length+3} style={{textAlign:"left",background:"#f8fafc"}}><button onClick={()=>setOpenProjects(o=>({...o,[project]:!o[project]}))}>{openProjects[project]?"▾":"▸"} {project}</button></th></tr>
-      {openProjects[project]&&cities.map(city=>{const cityCodes=effectiveCity(project,city);const cityAddresses=addressesFor(project,city).filter(matches);return <tr key={project+"|"+city}><th style={{textAlign:"left",paddingLeft:24}}><button onClick={()=>setOpenCities(o=>({...o,[project+"|"+city]:!o[project+"|"+city]}))}>{openCities[project+"|"+city]?"▾":"▸"} {city}</button></th>{groups.map(g=><td key={g.code}><input aria-label={city+" "+g.label} type="checkbox" checked={cityCodes.has(g.code)} onChange={()=>toggle(g.code,project,city,null)}/></td>)}<td>{cityAddresses.length}</td></tr>;})}
-       {openProjects[project]&&cities.map(city=>openCities[project+"|"+city]?<tr key={project+"|"+city+"|addresses"}><td colSpan={groups.length+3} style={{padding:"4px 24px 12px"}}><div style={{fontSize:12,color:"#64748b",marginBottom:6}}>Адресные исключения · по умолчанию всем</div>{addressesFor(project,city).filter(matches).map(a=>{const explicit=codesFor(project,city,a.id);const active=rules.some(r=>r.project===project&&r.city===city&&r.address_id===a.id);const selected=active?explicit:new Set(groups.map(g=>g.code));return <div key={a.id} style={{display:"flex",gap:12,alignItems:"center",padding:"5px 0",borderTop:"1px solid #e2e8f0"}}><span style={{flex:1}}>{a.full_address}</span>{groups.map(g=><input key={g.code} aria-label={a.full_address+" "+g.label} type="checkbox" checked={selected.has(g.code)} onChange={()=>toggle(g.code,project,city,a.id)}/>)}<select defaultValue="" onChange={e=>{const t=templates.find(x=>x.label===e.target.value);if(t)saveScope(project,city,a.id,t.groups)}}><option value="">Шаблон</option>{templates.map(t=><option key={t.label} value={t.label}>{t.label}</option>)}</select></div>})}</td></tr>:null)}
-    </Fragment>})}
-   </tbody></table></div>
-   <details style={{marginTop:16}}><summary>Состав групп</summary><div style={{overflowX:"auto"}}><table><thead><tr><th>Сотрудник</th>{groups.map(g=><th key={g.code}>{g.label}</th>)}</tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.full_name}<small>{u.login}</small></td>{groups.map(g=><td key={g.code}><input type="checkbox" checked={(members[g.code]??[]).includes(u.id)} onChange={e=>toggleMember(g.code,u.id,e.target.checked)}/></td>)}</tr>)}</tbody></table></div></details>
-  </PanelBody>
- </Panel>;
+ const projects=[...new Set(addresses.map(a=>a.project))].sort();
+ return <details className="vmPanel" open>
+ <style>{`
+ .vmPanel{background:white;border:1px solid #e5e9ef;border-radius:18px;margin-bottom:16px;overflow:hidden;font-size:14px;color:#19283d}
+ .vmPanel summary,.vmRow button,.vmRow label{display:flex;align-items:center;gap:10px;cursor:pointer}
+ .vmPanel summary{padding:15px 20px;font-weight:650;list-style:none}
+ .vmPanel summary:after{content:"";width:7px;height:7px;border-right:2px solid #8090a5;border-bottom:2px solid #8090a5;margin-left:auto;transform:rotate(45deg)}
+ .vmPanel[open] summary:after{transform:rotate(225deg)}
+ .vmRow{display:grid;grid-template-columns:46% repeat(3,18%);align-items:center;min-height:48px;padding:0 16px;border-top:1px solid #edf0f5}
+ .vmRow:hover{background:#f7fbff}
+ .vmRow label{justify-content:center;height:44px}
+ .vmRow input[type=checkbox]{width:19px;height:19px;accent-color:#0877e5;cursor:pointer}
+ .vmRow b{text-align:center;font-weight:550}
+ .vmRow button{text-align:left;min-height:44px}
+ .vmRow input[type=search]{background:white;padding:7px 12px;border:1px solid #dee5ee;border-radius:9px;width:95%;max-width:320px}
+ `}</style>
+ <summary><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0877e5" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0110 0v3M12 14v3"/></svg>Матрица прав</summary>
+ {error&&<p role="alert" style={{color:"#c33",padding:12}}>{error}</p>}
+ <div style={{overflow:"auto",maxHeight:390}}><div style={{minWidth:660}}>
+ <div className="vmRow" style={{position:"sticky",top:0,background:"#f6f8fb",color:"#46576d",fontSize:13,zIndex:1}}>
+ <input type="search" placeholder="Проект или город" value={q} onChange={e=>{search(e.target.value);setOpen({})}}/>
+ {groups.map(([code,name])=><b key={code}>{name}</b>)}</div>
+ {busy&&!addresses.length&&!error&&<p style={{padding:16}}>Загрузка…</p>}
+ {projects.map(p=>{
+ const list=addresses.filter(a=>a.project===p);
+ const cities=[...new Set(list.map(a=>a.city))].sort();
+ const shown=cities.filter(c=>(p+" "+c).toLowerCase().includes(q.trim().toLowerCase()));
+ if(!shown.length)return null;
+ return <Fragment key={p}>{row(p,cities)}
+ {(open[JSON.stringify([p,null,null])]??!!q.trim())&&shown.map(c=><Fragment key={c}>
+ {row(p,[c],c)}
+ {open[JSON.stringify([p,c,null])]&&list.filter(a=>a.city===c).map(a=>row(p,[c],c,a))}
+ </Fragment>)}</Fragment>
+ })}
+ </div></div></details>
 }
