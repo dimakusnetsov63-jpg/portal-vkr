@@ -173,23 +173,17 @@ export function ImportDemandModal({ onClose }: { onClose: () => void }) {
             <Button disabled={!project || !file || !demandDate || busy !== null} onClick={() => runImport(true)}>
               {busy === "check" ? "Проверка…" : "Проверить"}
             </Button>
-            <Button
-              variant="primary"
-              disabled={!project || !file || !demandDate || busy !== null}
-              onClick={() => runImport(false)}
-            >
-              {busy === "import" ? "Импорт…" : "Импортировать"}
-            </Button>
+            <p className={modal.modalNote}>Сначала нажмите «Проверить файл». Запись в базу выполняется только после просмотра предпросмотра и нажатия «Подтвердить импорт».</p>
           </div>
         </>
       )}
 
-      {step === "report" && report && <ImportReportView report={report} onBack={() => setReport(null)} onClose={onClose} />}
+      {step === "report" && report && <ImportReportView report={report} onBack={() => setReport(null)} onClose={onClose} onConfirm={() => runImport(false)} />}
     </Modal>
   );
 }
 
-function ImportReportView({ report, onBack, onClose }: { report: ImportReport; onBack: () => void; onClose: () => void }) {
+function ImportReportView({ report, onBack, onClose, onConfirm }: { report: ImportReport; onBack: () => void; onClose: () => void; onConfirm: () => void }) {
   return (
     <>
       <div className={primitives.fieldRow}>
@@ -236,6 +230,7 @@ function ImportReportView({ report, onBack, onClose }: { report: ImportReport; o
 
       <div className={modal.modalFoot}>
         <Button onClick={onBack}>{report.dryRun ? "Назад" : "Загрузить ещё файл"}</Button>
+        {report.dryRun && report.errorRows === 0 && <Button variant="primary" onClick={onConfirm}>Подтвердить импорт</Button>}
         <Button variant="primary" onClick={onClose}>
           Готово
         </Button>
