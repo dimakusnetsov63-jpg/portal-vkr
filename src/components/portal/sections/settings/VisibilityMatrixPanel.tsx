@@ -110,7 +110,7 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel({ lates
  {a?<span style={{paddingLeft:52,color:"#526279"}}>{label}</span>:
  <button type="button" aria-expanded={expanded} style={{paddingLeft:city?30:4,fontWeight:city?450:650}} onClick={()=>setOpen(o=>({...o,[key]:!expanded}))}>
  <svg width="16" height="16" viewBox="0 0 16 16" style={{transform:expanded?"rotate(90deg)":"none",transition:"transform .15s"}}><path d="M6 4l4 4-4 4" stroke="#718096" strokeWidth="1.6" fill="none"/></svg>{label}
- {!city && latestDemandUpdates && <span style={{marginLeft:8,fontSize:11,fontWeight:400,color:'#718096'}}>{latestDemandUpdates.get(project) ? new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(latestDemandUpdates.get(project)!)) : '—'}</span>
+ {!city && latestDemandUpdates && <span style={{marginLeft:8,fontSize:11,fontWeight:400,color:'#718096'}}>{latestDemandUpdates.get(project) ? new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(latestDemandUpdates.get(project)!)) : '—'}</span>}
  </button>}
  {groups.map(([code,name])=>{
  const count=cities.filter(c=>codes(project,c,a?.id??null).includes(code)).length;
