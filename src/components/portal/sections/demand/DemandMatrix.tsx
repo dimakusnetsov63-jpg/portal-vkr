@@ -12,6 +12,7 @@ export function DemandMatrix({
   grouped,
   columns,
   matrix,
+  latestUpdatedByProject,
   collapsed,
   onToggleCollapse,
   collapsedCities,
@@ -22,6 +23,7 @@ export function DemandMatrix({
   grouped: DemandGroupedProject[];
   columns: DemandColumn[];
   matrix: DemandMatrixData;
+  latestUpdatedByProject: Map<string, string>;
   collapsed: Record<string, boolean>;
   onToggleCollapse: (project: string) => void;
   collapsedCities: Record<string, boolean>;
@@ -73,6 +75,7 @@ export function DemandMatrix({
                 cities={g.cities}
                 columns={columns}
                 matrix={matrix}
+                latestUpdatedAt={latestUpdatedByProject.get(g.project)}
                 collapsed={!!collapsed[g.project]}
                 onToggleCollapse={() => onToggleCollapse(g.project)}
                 collapsedCities={collapsedCities}
