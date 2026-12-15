@@ -224,7 +224,7 @@ export function DemandSection() {
     <>
       <PageHead eyebrow="Планирование">Матрица потребности в персонале по проектам, городам, должностям и датам.</PageHead>
 
-      {currentUser.role === "admin" && <VisibilityMatrixPanel />}
+      {currentUser.role === "admin" && <VisibilityMatrixPanel latestDemandUpdates={latestUpdatedByProject} />}
 
       <Panel>
         <DemandToolbar
@@ -280,7 +280,6 @@ export function DemandSection() {
               grouped={grouped}
               columns={columns}
               matrix={matrix}
-              latestUpdatedByProject={latestUpdatedByProject}
               collapsed={collapsed}
               onToggleCollapse={toggleCollapsed}
               collapsedCities={collapsedCities}
