@@ -30,7 +30,7 @@ export function DemandProjectRow({
   onSaveCell: (project: string, city: string, position: string, dateIso: string, next: number | null) => Promise<boolean>;
 }) {
   const total = projectPeriodTotal(matrix, project);
-  const todayIso = toIsoDate(new Date());
+  const todayIso = toIsoDate(new Date());\n  const updatedLabel = latestUpdatedAt\n    ? new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(latestUpdatedAt))\n    : null;
 
   return (
     <>
