@@ -38,9 +38,32 @@ function CityAddresses({ project, city, render }: {
   return cards.map(render);
 }
 
-export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel({ latestDemandUpdates }: { latestDemandUpdates?: Map<string,string> }){
+export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
  const db=useMemo(()=>createClient(),[]);
  const reads=useAddressReads();
+ const [updates,setUpdates]=useState<Map<string,{updated_at:string;estimated:boolean}>>(new Map());
+ const [updatesFailed,setUpdatesFailed]=useState(false);
+ useEffect(()=>{
+   let stopped=false; let pending=false;
+   async function refresh(){
+     if(pending || document.hidden)return;
+     pending=true;
+     try {
+       // RPC added by track_project_demand_updates; narrow response at this boundary.
+       const {data,error}=await db.rpc("portal_demand_updates" as never);
+       if(error)throw error;
+       const rows=data as unknown as {project:string;updated_at:string;estimated:boolean}[];
+       const currentScopes=await reads.cities();
+       if(!stopped){setUpdates(new Map(rows.map(r=>[r.project,r])));setScopes(currentScopes);setUpdatesFailed(false);}
+     }catch{if(!stopped)setUpdatesFailed(true);}
+     finally{pending=false;}
+   }
+   void refresh();
+   const timer=setInterval(()=>void refresh(),15000);
+   window.addEventListener("focus",refresh);
+   document.addEventListener("visibilitychange",refresh);
+   return ()=>{stopped=true;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+ },[db,reads]);
  const [scopes,setScopes]=useState<Pick<Address,"project"|"city">[]>([]);
  const [rules,setRules]=useState<Rule[]>([]);
  const [open,setOpen]=useState<Record<string,boolean>>({});
@@ -110,7 +133,7 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel({ lates
  {a?<span style={{paddingLeft:52,color:"#526279"}}>{label}</span>:
  <button type="button" aria-expanded={expanded} style={{paddingLeft:city?30:4,fontWeight:city?450:650}} onClick={()=>setOpen(o=>({...o,[key]:!expanded}))}>
  <svg width="16" height="16" viewBox="0 0 16 16" style={{transform:expanded?"rotate(90deg)":"none",transition:"transform .15s"}}><path d="M6 4l4 4-4 4" stroke="#718096" strokeWidth="1.6" fill="none"/></svg>{label}
- {!city && latestDemandUpdates && <span style={{marginLeft:8,fontSize:11,fontWeight:400,color:'#718096'}}>{latestDemandUpdates.get(project) ? new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'}).format(new Date(latestDemandUpdates.get(project)!)) : '—'}</span>}
+ {!city && <span title={updates.get(project)?.estimated ? "Историческая дата восстановлена по сохранённым данным; точные изменения отслеживаются с момента включения учёта" : "Последнее изменение потребности или состава адресов"} style={{marginLeft:8,fontSize:11,fontWeight:400,color:'#718096'}}>{updatesFailed ? 'Не удалось обновить' : updates.get(project) ? (updates.get(project)?.estimated ? '≈ ' : '') + new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(updates.get(project)!.updated_at)) + ' МСК' : '—'}</span>}
  </button>}
  {groups.map(([code,name])=>{
  const count=cities.filter(c=>codes(project,c,a?.id??null).includes(code)).length;
