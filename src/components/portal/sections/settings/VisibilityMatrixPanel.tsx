@@ -53,7 +53,7 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
        const {data,error}=await db.rpc("portal_demand_updates" as never);
        if(error)throw error;
        const rows=data as unknown as {project:string;updated_at:string;estimated:boolean}[];
-       const currentScopes=await reads.cities();
+       const currentScopes=await reads.cities(new AbortController().signal);
        if(!stopped){setUpdates(new Map(rows.map(r=>[r.project,r])));setScopes(currentScopes);setUpdatesFailed(false);}
      }catch{if(!stopped)setUpdatesFailed(true);}
      finally{pending=false;}
