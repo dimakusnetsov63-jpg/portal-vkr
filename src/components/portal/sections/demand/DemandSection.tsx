@@ -28,6 +28,38 @@ import { parseDemandParams, serializeDemandParams } from "./demandQueryParams";
 import { filterGroupsByRowStatus, type DemandRowStatus } from "./demandRowMeta";
 import styles from "./DemandSection.module.css";
 
+type DemandOverviewRow = { project: string; planned_count: number; updated_at: string };
+
+function DemandOverview({ rows }: { rows: DemandOverviewRow[] }) {
+  const summary = useMemo(() => {
+    const byProject = new Map<string, { total: number; latest: string }>();
+    for (const row of rows) {
+      const current = byProject.get(row.project);
+      const latest = current && current.latest > row.updated_at ? current.latest : row.updated_at;
+      byProject.set(row.project, { total: (current?.total ?? 0) + (row.planned_count ?? 0), latest });
+    }
+    return [...byProject.entries()].map(([project, value]) => ({ project, ...value })).sort((a, b) => b.total - a.total || a.project.localeCompare(b.project, "ru"));
+  }, [rows]);
+  if (!summary.length) return null;
+  const maxTotal = Math.max(...summary.map((item) => item.total), 1);
+  const formatUpdated = (iso: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return (
+    <section aria-label="Сводка обновления потребности" style={{ marginBottom: 20, border: "1px solid var(--border-subtle, #e5e7eb)", borderRadius: 14, padding: 18, background: "var(--surface, #fff)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+        <div><div style={{ fontSize: 16, fontWeight: 700 }}>Потребность по проектам</div><div style={{ color: "var(--text-muted, #6b7280)", fontSize: 12, marginTop: 4 }}>Сумма за выбранный период и последнее обновление данных</div></div>
+        <div style={{ color: "var(--text-muted, #6b7280)", fontSize: 12 }}>{summary.length} проектов</div>
+      </div>
+      <div style={{ display: "grid", gap: 10 }}>
+        {summary.map((item) => <div key={item.project} style={{ display: "grid", gridTemplateColumns: "minmax(150px, 1fr) minmax(160px, 2fr) auto", gap: 12, alignItems: "center" }}>
+          <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={item.project}>{item.project}</div>
+          <div style={{ height: 10, borderRadius: 999, background: "var(--surface-muted, #eef2f7)", overflow: "hidden" }} aria-label={`${item.project}: ${item.total}`}><div style={{ width: `${Math.max((item.total / maxTotal) * 100, item.total ? 2 : 0)}%`, height: "100%", borderRadius: 999, background: "linear-gradient(90deg, #2563eb, #60a5fa)" }} /></div>
+          <div style={{ minWidth: 150, textAlign: "right", fontVariantNumeric: "tabular-nums" }}><strong>{item.total}</strong><div style={{ color: "var(--text-muted, #6b7280)", fontSize: 11, marginTop: 2 }}>обновлено {formatUpdated(item.latest)}</div></div>
+        </div>)}
+      </div>
+    </section>
+  );
+}
+
 export function DemandSection() {
   const {
     demandRows,
@@ -214,7 +246,7 @@ export function DemandSection() {
 
   return (
     <>
-      <PageHead eyebrow="Планирование">Матрица потребности в персонале по проектам, городам, должностям и датам.</PageHead>
+      <PageHead eyebrow="Планирование">Матрица потребности в персонале по проектам, городам, должностям и датам.</PageHead>\n\n      <DemandOverview rows={demandRows} />
 
       {currentUser.role === "admin" && <VisibilityMatrixPanel />}
 
