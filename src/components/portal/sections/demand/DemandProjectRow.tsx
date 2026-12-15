@@ -31,9 +31,6 @@ export function DemandProjectRow({
 }) {
   const total = projectPeriodTotal(matrix, project);
   const todayIso = toIsoDate(new Date());
-  const updatedLabel = latestUpdatedAt
-    ? new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(latestUpdatedAt))
-    : null;
 
   return (
     <>
