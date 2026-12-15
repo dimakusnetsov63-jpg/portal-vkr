@@ -130,14 +130,6 @@ export function DemandSection() {
 
   const visible = useMemo(() => listVisibleRows(filtered), [filtered]);
   const matrix = useMemo(() => buildDemandMatrix(filtered), [filtered]);
-  const latestUpdatedByProject = useMemo(() => {
-    const latest = new Map<string, string>();
-    for (const row of demandRows) {
-      const current = latest.get(row.project);
-      if (!current || current < row.updated_at) latest.set(row.project, row.updated_at);
-    }
-    return latest;
-  }, [demandRows]);
   const columns = useMemo(() => getDayColumns(demandWindow.from, demandWindow.to), [demandWindow]);
 
   const groupedRaw = useMemo(() => {
@@ -224,7 +216,7 @@ export function DemandSection() {
     <>
       <PageHead eyebrow="Планирование">Матрица потребности в персонале по проектам, городам, должностям и датам.</PageHead>
 
-      {currentUser.role === "admin" && <VisibilityMatrixPanel latestDemandUpdates={latestUpdatedByProject} />}
+      {currentUser.role === "admin" && <VisibilityMatrixPanel />}
 
       <Panel>
         <DemandToolbar
