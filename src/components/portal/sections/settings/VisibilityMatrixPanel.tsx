@@ -16,6 +16,13 @@ function CityAddresses({ project, city, render }: {
 }) {
   const [cards, setCards] = useState<Address[]>();
   const [failed, setFailed] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) setRefreshTick(t => t + 1); };
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const db = createClient();
@@ -27,12 +34,12 @@ function CityAddresses({ project, city, render }: {
       if (error) throw error;
       return data;
     }, controller.signal).then(data => {
-      if (!controller.signal.aborted) setCards(data.sort((a,b) => a.full_address.localeCompare(b.full_address)));
+      if (!controller.signal.aborted) { setFailed(false); setCards(data.sort((a,b) => a.full_address.localeCompare(b.full_address))); }
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [project, city]);
+  }, [project, city, refreshTick]);
   if (failed) return <div className="vmRow" role="alert">Не удалось загрузить адреса. Раскройте город повторно.</div>;
   if (!cards) return <div className="vmRow" role="status">Загрузка адресов…</div>;
   return cards.map(render);
