@@ -34,6 +34,8 @@ export function MarketingSection(){
  },[sheet,query,page,retry]);
  const columns=Array.from({length:report?.columns||0},(_,i)=>String(i));
  const visibleRows=(report?.rows||[]).filter(r=>showEmpty||Boolean(r.label?.trim()));
+ const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=label.split(/\\s+/).slice(0,2).join(" ")||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
+ const [collapsedProjects,setCollapsedProjects]=useState<Record<string,boolean>>({});
  return <section className={styles.wrap}>
   <header className={styles.heading}><div><h2>Отчёт по лидам · 2026</h2><p>Данные отчёта сохранены в базе портала</p></div><span className={styles.badge}>11 листов</span></header>
   <div className={styles.toolbar}>
@@ -47,7 +49,7 @@ export function MarketingSection(){
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Таблица маркетинга">
     <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{String(r.values[c]??"")}</th>)}</tr>)}</thead>
-    <tbody>{visibleRows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const v=r.values[c];return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</tbody></table>
+    <tbody>{Object.entries(projectGroups).map(([project,rows])=><tbody key={project}><tr className={styles.subtotal}><th colSpan={columns.length+1}><button onClick={()=>setCollapsedProjects(p=>({...p,[project]:!p[project]}))}>{collapsedProjects[project]?"▶":"▼"} {project} ({rows.length})</button></th></tr>{!collapsedProjects[project]&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const v=r.values[c];return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</tbody>)}</tbody></table>
     {!visibleRows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
    </div>
    <footer className={styles.footer}><button disabled={report.page===0} onClick={()=>{setPage(report.page-1);setBusy(true);}}>Назад</button><span>Страница {report.page+1} из {Math.max(1,Math.ceil(report.total/50))}</span><button disabled={(report.page+1)*50>=report.total} onClick={()=>{setPage(report.page+1);setBusy(true);}}>Далее</button><span>Формула ячейки — при наведении. Числа округлены до двух знаков только на экране.</span></footer>
