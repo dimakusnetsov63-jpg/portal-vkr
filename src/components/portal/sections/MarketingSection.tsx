@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {Fragment,useEffect,useState} from "react";
 import {createClient} from "@/lib/supabase/client";
 import styles from "./MarketingSection.module.css";
 type Row={row_number:number;row_kind:string;label?:string|null;values:Record<string,string|number|boolean>;formulas:Record<string,string>};
@@ -21,7 +21,7 @@ export function MarketingSection(){
  if(he)throw he;
  let request=from().select("*",{count:"exact"}).eq("sheet",sheet).gt("row_number",headerCount);
  if(query.trim())request=request.ilike("label","%"+query.trim().replace(/[%_]/g,"") +"%");
- const {data:rows,error:re,count}=await request.order("row_number").range(page*50,page*50+49).abortSignal(controller.signal);
+ const {data:rows,error:re,count}=await request.order("row_number").range(0,9999).abortSignal(controller.signal);
  if(re)throw re;
  const headers=head as unknown as Row[], items=rows as unknown as Row[];
  const columns=Math.max(0,...headers.flatMap(r=>Object.keys(r.values).map(Number)),...items.flatMap(r=>Object.keys(r.values).map(Number)))+1;
@@ -34,7 +34,7 @@ export function MarketingSection(){
  },[sheet,query,page,retry]);
  const columns=Array.from({length:report?.columns||0},(_,i)=>String(i));
  const visibleRows=(report?.rows||[]).filter(r=>showEmpty||Boolean(r.label?.trim()));
- const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=label.split(/\\s+/).slice(0,2).join(" ")||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
+ const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=(["Бургер Кинг","Азбука Вкуса","Донат Кофе","Донатс Кофе","Мастер Деливери","Яндекс Лавка","Яндекс Еда","Самокат Вахта"].find(p=>label.toLowerCase().startsWith(p.toLowerCase()))||label.split(/\s+/)[0])||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
  const [collapsedProjects,setCollapsedProjects]=useState<Record<string,boolean>>({});
  return <section className={styles.wrap}>
   <header className={styles.heading}><div><h2>Отчёт по лидам · 2026</h2><p>Данные отчёта сохранены в базе портала</p></div><span className={styles.badge}>11 листов</span></header>
@@ -43,16 +43,17 @@ export function MarketingSection(){
     {(report?.sheets||["01.2026","02.2026","03.2026","04.2026","05.2026","06.2026","07.2026","08.2026","09.2026","10.2026","data"]).map(s=><option key={s}>{s}</option>)}
    </select></label>
    <label className={styles.search}>Поиск по листу<input value={query} placeholder="Вакансия или город" onChange={e=>{setQuery(e.target.value);setPage(0);setBusy(true);}}/></label>
-   <button onClick={()=>{setQuery("");setPage(0);}}>Сбросить</button>\n   <button onClick={()=>setShowEmpty(v=>!v)}>{showEmpty?"Скрыть пустые строки":"Показать пустые строки"}</button>
+   <button onClick={()=>{setQuery("");setPage(0);}}>Сбросить</button>
+   <button onClick={()=>setShowEmpty(v=>!v)}>{showEmpty?"Скрыть пустые строки":"Показать пустые строки"}</button>
   </div>
   {error?<div role="alert" className={styles.notice}>{error} <button onClick={()=>setRetry(r=>r+1)}>Повторить</button></div>:busy?<p role="status" className={styles.notice}>Загрузка таблицы…</p>:report&&<>
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Таблица маркетинга">
     <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{String(r.values[c]??"")}</th>)}</tr>)}</thead>
-    <tbody>{Object.entries(projectGroups).map(([project,rows])=><><tr className={styles.subtotal}><th colSpan={columns.length+1}><button onClick={()=>setCollapsedProjects(p=>({...p,[project]:!p[project]}))}>{collapsedProjects[project]?"▶":"▼"} {project} ({rows.length})</button></th></tr>{!collapsedProjects[project]&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const v=r.values[c];return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</>)}</tbody></table>
+    <tbody>{Object.entries(projectGroups).map(([project,rows])=><Fragment key={project}><tr className={styles.projectRow}><th colSpan={columns.length+1}><button className={styles.projectToggle} aria-expanded={collapsedProjects[project]===false} onClick={()=>setCollapsedProjects(p=>({...p,[project]:!(p[project]??true)}))}>{collapsedProjects[project]!==false?"▸":"▾"} {project} ({rows.length})</button></th></tr>{collapsedProjects[project]===false&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const raw=r.values[c];const v=typeof raw==="string"&&/^#(VALUE!|REF!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!)/.test(raw)?"":raw;return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</Fragment>)}</tbody></table>
     {!visibleRows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
    </div>
-   <footer className={styles.footer}><button disabled={report.page===0} onClick={()=>{setPage(report.page-1);setBusy(true);}}>Назад</button><span>Страница {report.page+1} из {Math.max(1,Math.ceil(report.total/50))}</span><button disabled={(report.page+1)*50>=report.total} onClick={()=>{setPage(report.page+1);setBusy(true);}}>Далее</button><span>Формула ячейки — при наведении. Числа округлены до двух знаков только на экране.</span></footer>
+   <footer className={styles.footer}><button onClick={()=>setCollapsedProjects({})}>Свернуть все</button><button onClick={()=>setCollapsedProjects(Object.fromEntries(Object.keys(projectGroups).map(k=>[k,false])))}>Развернуть все</button><span>Нажмите на название проекта, чтобы увидеть строки по городам.</span></footer>
   </>}
  </section>;
 }
