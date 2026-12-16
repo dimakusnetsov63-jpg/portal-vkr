@@ -32,7 +32,13 @@ export function MarketingSection(){
   },200);
   return ()=>{clearTimeout(timer);controller.abort();};
  },[sheet,query,page,retry]);
- const columns=Array.from({length:report?.columns||0},(_,i)=>String(i));
+ const [expandedColumns,setExpandedColumns]=useState<Record<string,boolean>>({});
+ const allColumns=Array.from({length:report?.columns||0},(_,i)=>String(i));
+ const summaryNames=["всего расходов на рекламу","всего: зарплата сотрудников","общая сумма расходов","всего обращений","всего лидов","средняя стоимость лида"];
+ const normalize=(v:unknown)=>String(v??"").toLowerCase().replace(/\s+/g," ").trim();
+ const totals=allColumns.filter(c=>summaryNames.includes(normalize(report?.headers[0]?.values[c])));
+ const hasGroups=totals.length===6;
+ const columns=hasGroups?allColumns.filter(c=>c==="0"||totals.includes(c)||totals.some((t,i)=>expandedColumns[sheet+":"+t]&&Number(c)>Number(totals[i-1]??0)&&Number(c)<Number(t))):allColumns;
  const visibleRows=(report?.rows||[]).filter(r=>showEmpty||Boolean(r.label?.trim()));
  const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=(["Бургер Кинг","Азбука Вкуса","Донат Кофе","Донатс Кофе","Мастер Деливери","Яндекс Лавка","Яндекс Еда","Самокат Вахта"].find(p=>label.toLowerCase().startsWith(p.toLowerCase()))||label.split(/\s+/)[0])||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
  const [collapsedProjects,setCollapsedProjects]=useState<Record<string,boolean>>({});
@@ -49,7 +55,7 @@ export function MarketingSection(){
   {error?<div role="alert" className={styles.notice}>{error} <button onClick={()=>setRetry(r=>r+1)}>Повторить</button></div>:busy?<p role="status" className={styles.notice}>Загрузка таблицы…</p>:report&&<>
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Таблица маркетинга">
-    <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{String(r.values[c]??"")}</th>)}</tr>)}</thead>
+    <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{idx===0&&hasGroups&&totals.includes(c)?<button aria-expanded={!!expandedColumns[sheet+":"+c]} onClick={()=>setExpandedColumns(p=>({...p,[sheet+":"+c]:!p[sheet+":"+c]}))} style={{textAlign:"left",color:"#174b87",fontWeight:650,background:"#e1edff",borderColor:"#bcd5f5"}}>{expandedColumns[sheet+":"+c]?"−":"+"} {String(r.values[c]??"")}</button>:String(r.values[c]??"")}</th>)}</tr>)}</thead>
     <tbody>{Object.entries(projectGroups).map(([project,rows])=><Fragment key={project}><tr className={styles.projectRow}><th colSpan={columns.length+1}><button className={styles.projectToggle} aria-expanded={collapsedProjects[project]===false} onClick={()=>setCollapsedProjects(p=>({...p,[project]:!(p[project]??true)}))}>{collapsedProjects[project]!==false?"▸":"▾"} {project} ({rows.length})</button></th></tr>{collapsedProjects[project]===false&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const raw=r.values[c];const v=typeof raw==="string"&&/^#(VALUE!|REF!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!)/.test(raw)?"":raw;return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</Fragment>)}</tbody></table>
     {!visibleRows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
    </div>
