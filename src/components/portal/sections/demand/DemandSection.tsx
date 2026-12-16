@@ -56,6 +56,7 @@ export function DemandSection() {
   const [rowStatusFilter, setRowStatusFilter] = useState<DemandRowStatus | "">("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [collapsedCities, setCollapsedCities] = useState<Record<string, boolean>>({});
+  const [citiesInitialized, setCitiesInitialized] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [scrollToTodayTick, setScrollToTodayTick] = useState(0);
   const [initializedFromUrl, setInitializedFromUrl] = useState(false);
@@ -145,6 +146,16 @@ export function DemandSection() {
       cities: Array.from(byCity.entries()).map(([city, positions]) => ({ city, positions })),
     }));
   }, [visible]);
+
+  useEffect(() => {
+    if (citiesInitialized || groupedRaw.length === 0) return;
+    setCollapsedCities(
+      Object.fromEntries(
+        groupedRaw.flatMap((group) => group.cities.map((city) => [demandCityGroupKey(group.project, city.city), true])),
+      ),
+    );
+    setCitiesInitialized(true);
+  }, [citiesInitialized, groupedRaw]);
 
   const groupedByCell = useMemo(
     () => (filledOnly ? filterGroupsByCellPredicate(groupedRaw, matrix, (v) => v > 0) : groupedRaw),
