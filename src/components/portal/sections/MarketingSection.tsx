@@ -40,8 +40,23 @@ export function MarketingSection(){
  const hasGroups=totals.length===6;
  const columns=hasGroups?allColumns.filter(c=>c==="0"||totals.includes(c)||totals.some((t,i)=>expandedColumns[sheet+":"+t]&&Number(c)>Number(totals[i-1]??0)&&Number(c)<Number(t))):allColumns;
  const visibleRows=(report?.rows||[]).filter(r=>showEmpty||Boolean(r.label?.trim()));
- const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=(["Бургер Кинг","Азбука Вкуса","Донат Кофе","Донатс Кофе","Мастер Деливери","Яндекс Лавка","Яндекс Еда","Самокат Вахта"].find(p=>label.toLowerCase().startsWith(p.toLowerCase()))||label.split(/\s+/)[0])||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
+ const projectGroups=visibleRows.reduce<Record<string,Row[]>>((acc,row)=>{const label=row.label?.trim()||"Без проекта";const key=(["Бургер Кинг","Азбука Вкуса","Донат Кофе","Донатс Кофе","Мастер Деливери","Яндекс Лавка","Яндекс Еда","Яндекс РБ","Самокат Вахта"].find(p=>label.toLowerCase().startsWith(p.toLowerCase()))||label.split(/\s+/)[0])||"Без проекта";(acc[key]??=[]).push(row);return acc;},{});
  const [collapsedProjects,setCollapsedProjects]=useState<Record<string,boolean>>({});
+
+ function projectValue(rows:Row[],column:string):number|null{
+  const isTotal=(r:Row)=>/(?:итого|всего)\s*:?\s*$/i.test(r.label||"");
+  const detail=rows.filter(r=>!isTotal(r));
+  const source=detail.length?detail:rows.filter(isTotal);
+  const sum=(key:string|undefined)=>{if(!key)return null;const nums=source.map(r=>r.values[key]).filter((v):v is number=>typeof v==="number"&&Number.isFinite(v));return nums.length?nums.reduce((a,b)=>a+b,0):null;};
+  const name=normalize(report?.headers[0]?.values[column]);
+  if(name==="средняя стоимость лида"){
+   const expense=sum(totals[2]),leads=sum(totals[4]);
+   return expense!==null&&leads!==null&&leads>0?expense/leads:null;
+  }
+  if(name.includes("стоимость лида"))return null;
+  return sum(column);
+ }
+
  return <section className={styles.wrap}>
   <header className={styles.heading}><div><h2>Отчёт по лидам · 2026</h2><p>Данные отчёта сохранены в базе портала</p></div><span className={styles.badge}>11 листов</span></header>
   <div className={styles.toolbar}>
@@ -56,7 +71,7 @@ export function MarketingSection(){
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Таблица маркетинга">
     <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{idx===0&&hasGroups&&totals.includes(c)?<button aria-expanded={!!expandedColumns[sheet+":"+c]} onClick={()=>setExpandedColumns(p=>({...p,[sheet+":"+c]:!p[sheet+":"+c]}))} style={{textAlign:"left",color:"#174b87",fontWeight:650,background:"#e1edff",borderColor:"#bcd5f5"}}>{expandedColumns[sheet+":"+c]?"−":"+"} {String(r.values[c]??"")}</button>:String(r.values[c]??"")}</th>)}</tr>)}</thead>
-    <tbody>{Object.entries(projectGroups).map(([project,rows])=><Fragment key={project}><tr className={styles.projectRow}><th colSpan={columns.length+1}><button className={styles.projectToggle} aria-expanded={collapsedProjects[project]===false} onClick={()=>setCollapsedProjects(p=>({...p,[project]:!(p[project]??true)}))}>{collapsedProjects[project]!==false?"▸":"▾"} {project} ({rows.length})</button></th></tr>{collapsedProjects[project]===false&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const raw=r.values[c];const v=typeof raw==="string"&&/^#(VALUE!|REF!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!)/.test(raw)?"":raw;return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</Fragment>)}</tbody></table>
+    <tbody>{Object.entries(projectGroups).map(([project,rows])=><Fragment key={project}><tr className={styles.projectRow}><th className={styles.rowNumber}></th><th className={styles.first}><button className={styles.projectToggle} aria-expanded={collapsedProjects[project]===false} onClick={()=>setCollapsedProjects(p=>({...p,[project]:!(p[project]??true)}))}>{collapsedProjects[project]!==false?"▸":"▾"} {project} ({rows.length})</button></th>{columns.filter(c=>c!=="0").map(c=>{const value=projectValue(rows,c);return <td key={c} className={styles.numeric} style={{background:"#edf4ff",fontWeight:650}}>{value===null?"":number.format(value)}</td>})}</tr>{collapsedProjects[project]===false&&rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const raw=r.values[c];const v=typeof raw==="string"&&/^#(VALUE!|REF!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!)/.test(raw)?"":raw;return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</Fragment>)}</tbody></table>
     {!visibleRows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
    </div>
    <footer className={styles.footer}><button onClick={()=>setCollapsedProjects({})}>Свернуть все</button><button onClick={()=>setCollapsedProjects(Object.fromEntries(Object.keys(projectGroups).map(k=>[k,false])))}>Развернуть все</button><span>Нажмите на название проекта, чтобы увидеть строки по городам.</span></footer>
