@@ -2,12 +2,12 @@
 import {useEffect,useState} from "react";
 import {createClient} from "@/lib/supabase/client";
 import styles from "./MarketingSection.module.css";
-type Row={row_number:number;row_kind:string;values:Record<string,string|number|boolean>;formulas:Record<string,string>};
+type Row={row_number:number;row_kind:string;label?:string|null;values:Record<string,string|number|boolean>;formulas:Record<string,string>};
 type Report={sheets:string[];sheet:string;headers:Row[];columns:number;rows:Row[];total:number;page:number;source:string;errors:number};
 const number=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
 function columnName(index:number){let label="";for(let n=index+1;n>0;n=Math.floor((n-1)/26))label=String.fromCharCode(65+(n-1)%26)+label;return label;}
 export function MarketingSection(){
- const [sheet,setSheet]=useState("01.2026"),[query,setQuery]=useState(""),[page,setPage]=useState(0);
+ const [sheet,setSheet]=useState("01.2026"),[query,setQuery]=useState(""),[page,setPage]=useState(0),[showEmpty,setShowEmpty]=useState(false);
  const [report,setReport]=useState<Report|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();
@@ -33,6 +33,7 @@ export function MarketingSection(){
   return ()=>{clearTimeout(timer);controller.abort();};
  },[sheet,query,page,retry]);
  const columns=Array.from({length:report?.columns||0},(_,i)=>String(i));
+ const visibleRows=(report?.rows||[]).filter(r=>showEmpty||Boolean(r.label?.trim()));
  return <section className={styles.wrap}>
   <header className={styles.heading}><div><h2>Отчёт по лидам · 2026</h2><p>Данные отчёта сохранены в базе портала</p></div><span className={styles.badge}>11 листов</span></header>
   <div className={styles.toolbar}>
@@ -40,14 +41,14 @@ export function MarketingSection(){
     {(report?.sheets||["01.2026","02.2026","03.2026","04.2026","05.2026","06.2026","07.2026","08.2026","09.2026","10.2026","data"]).map(s=><option key={s}>{s}</option>)}
    </select></label>
    <label className={styles.search}>Поиск по листу<input value={query} placeholder="Вакансия или город" onChange={e=>{setQuery(e.target.value);setPage(0);setBusy(true);}}/></label>
-   <button onClick={()=>{setQuery("");setPage(0);}}>Сбросить</button>
+   <button onClick={()=>{setQuery("");setPage(0);}}>Сбросить</button>\n   <button onClick={()=>setShowEmpty(v=>!v)}>{showEmpty?"Скрыть пустые строки":"Показать пустые строки"}</button>
   </div>
   {error?<div role="alert" className={styles.notice}>{error} <button onClick={()=>setRetry(r=>r+1)}>Повторить</button></div>:busy?<p role="status" className={styles.notice}>Загрузка таблицы…</p>:report&&<>
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
    <div className={styles.scroll} tabIndex={0} role="region" aria-label="Таблица маркетинга">
     <table><thead>{report.headers.map((r,idx)=><tr key={r.row_number}><th className={styles.corner}>{idx===0?"№":""}</th>{columns.map(c=><th key={c} className={c==="0"?styles.first:""}><small>{idx===0?columnName(Number(c)):""}</small>{String(r.values[c]??"")}</th>)}</tr>)}</thead>
-    <tbody>{report.rows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const v=r.values[c];return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</tbody></table>
-    {!report.rows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
+    <tbody>{visibleRows.map(r=><tr key={r.row_number} className={r.row_kind==="subtotal"?styles.subtotal:""}><th className={styles.rowNumber}>{r.row_number}</th>{columns.map(c=>{const v=r.values[c];return <td key={c} className={[c==="0"?styles.first:"",typeof v==="number"?styles.numeric:"",typeof v==="string"&&v.startsWith("#")?styles.cellError:""].join(" ")} title={r.formulas[c]||String(v??"")}>{typeof v==="number"?number.format(v):String(v??"")}</td>})}</tr>)}</tbody></table>
+    {!visibleRows.length&&<p className={styles.notice}>По запросу ничего не найдено.</p>}
    </div>
    <footer className={styles.footer}><button disabled={report.page===0} onClick={()=>{setPage(report.page-1);setBusy(true);}}>Назад</button><span>Страница {report.page+1} из {Math.max(1,Math.ceil(report.total/50))}</span><button disabled={(report.page+1)*50>=report.total} onClick={()=>{setPage(report.page+1);setBusy(true);}}>Далее</button><span>Формула ячейки — при наведении. Числа округлены до двух знаков только на экране.</span></footer>
   </>}
