@@ -92,6 +92,7 @@
 | [`TASK-010-vacancy-projects.md`](tasks/TASK-010-vacancy-projects.md) | Перенос описаний вакансий в БД |
 | [`TASK-013-quality-control.md`](tasks/TASK-013-quality-control.md) | Раздел «Контроль качества»: чек-листы по проектам и проверка самоотказов |
 | [`TASK-014-documentation.md`](tasks/TASK-014-documentation.md) | Сверка документации, кода и схемы |
+| [`TASK-015-portal-audit.md`](tasks/TASK-015-portal-audit.md) | ТЗ на комплексный аудит портала и оценку готовности к выпуску |
 | [`backlog.md`](tasks/backlog.md) | Отложенное, с приоритетами и оценками |
 | [`completed.md`](tasks/completed.md) | Завершённое, с коммитами |
 | [`TEMPLATE.md`](tasks/TEMPLATE.md) | Шаблон технического задания |
