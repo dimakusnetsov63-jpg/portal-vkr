@@ -12,15 +12,27 @@
 (`service_role`, JWT-секрет) — значения одноразового локального
 контейнера, не имеющие отношения к боевому проекту.
 
-**Локально** — только если на машине есть Docker (Docker Desktop
-или аналог):
+**Локально** нужен Docker и отдельная одноразовая копия репозитория
+без привязки к удалённой базе. Установить зависимости через `npm ci`.
+В исходном `supabase/config.toml` выключен Auth. Без него локальный
+стек может не выдать ключи, необходимые тестам. Как и в
+[CI](../../../.github/workflows/ci.yml), только в этой копии изменить
+`enabled = false` на `enabled = true` внутри блока `[auth]`. Остальные
+секции не менять. Изменение не коммитить.
 
 ```bash
 npx supabase start
+npx supabase db query --local -f scripts/verify-grants.sql
 ```
 
-Дождаться, пока команда выведет `API URL`, `anon key`, `service_role key`
-и `JWT secret`, и задать переменные окружения (имена — см. `env.ts`):
+Проверка грантов должна пройти до тестов. При ошибке сверить схему и
+ожидания скрипта. Проверка выполняется по файлам Git, учитывайте
+[расхождения журнала](../../../docs/database/migrations.md#сверка-журнала-16-декабря-2026).
+В CI значения `supabase status -o env` разбирает
+`scripts/rls-env-from-supabase-status.mjs` через `GITHUB_ENV`.
+В локальном терминале использовать только значения временного стека.
+
+Из вывода локального CLI задать переменные `env.ts` в текущей оболочке.
 
 ```bash
 export RLS_TEST_API_URL=<API URL из вывода>
@@ -44,6 +56,10 @@ npm run test:rls
 | `candidates.rls-test.ts` | H-6, прямая колонка `project` — `portal_has_project()` |
 | `rates.rls-test.ts` | H-6, `rates` без своей колонки `project` — `portal_has_rate_card_project()` через join |
 | `addressDemandHistory.rls-test.ts` | 20260807100300: RLS `address_demand_history` (read-аудитория `demand` шире write-аудитории `addresses`+`settings`, обе — project-scoped) + `staffing_demand_effective()` через `/rpc/` — SUM по нескольким адресам с явным нулём, победа истории при коллизии с ручной строкой, ручная строка без истории не исчезает, RLS фильтрует чужой проект внутри самой функции, не только через `.from()` |
+| `sectionPermissions.rls-test.ts` | Начальная матрица ролей и права по разделам |
+| `permissionAdmin.rls-test.ts` | Административные операции с правами |
+| `viewEditPolicies.rls-test.ts` | Разграничение просмотра и редактирования, общие справочники |
+| `quality.rls-test.ts` | Проверки качества, расчёт через RPC, шаблоны и права |
 
 ## Принципы
 

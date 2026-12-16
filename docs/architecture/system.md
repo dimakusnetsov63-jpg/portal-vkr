@@ -13,8 +13,8 @@
 
 - **Next.js 16 App Router** с серверными и клиентскими компонентами.
 - Точка входа портала — роут `/` ([`src/app/page.tsx`](../../src/app/page.tsx)):
-  серверный компонент, получает текущего пользователя через серверный
-  Supabase-клиент и рендерит `<PortalApp initialUserEmail=… />`.
+  серверный компонент проверяет `getPortalSession()` и передаёт пользователя
+  в `<PortalApp initialUser={session.user} />`. Без сессии — переход на `/login`.
 - Портал — **SPA внутри одного роута**: разделы не имеют отдельных URL,
   переключаются клиентски по `activePage` из `PortalContext`.
 - Стилизация: **CSS Modules** для компонентов портала + утилиты **Tailwind 4**
@@ -29,7 +29,8 @@ src/
     layout.tsx               # корневой layout, metadata, шрифты
     login/                   # /login — вход по логину и паролю
     403/                     # /403 — раздел закрыт для роли
-    api/auth/                # login | logout | token (единственные API-роуты)
+    api/auth/                # login | logout | token
+    api/contracts/           # список, скачивание, создание и удаление DOCX
     icon.svg                 # favicon (Next.js convention)
   proxy.ts                   # middleware: сессия, активность, права на раздел
   components/portal/
@@ -39,10 +40,14 @@ src/
     ui/                      # Button, Badge, Panel, StatCard, Modal, Drawer,
                              #   Combobox, Icon, PageHead, ToastStack, …
     sections/
-      OverviewSection.tsx
-      VacanciesSection.tsx
-      MarketingSection.tsx   # заглушка «в разработке»
-      AnalyticsSection.tsx   # заглушка «в разработке»
+      OverviewSection.tsx    # заглушка «в разработке»
+      vacancies/             # условия, паспорт ставок, скрипты
+      contracts/             # договоры
+      knowledge/             # база знаний
+      staff/                 # график и контакты
+      quality/               # контроль качества
+      MarketingSection.tsx   # строки книги и итоги проектов
+      AnalyticsSection.tsx   # карта Лавки из demand/
       NotificationsSection.tsx  # заглушка «в разработке»
       candidates/            # раздел «Кандидаты» (real-данные)
       demand/                # раздел «Потребность» (real-данные)
@@ -52,7 +57,9 @@ src/
   lib/
     auth/                    # roles (матрица прав), session, jwt, middleware
     portal/                  # constants (навигация), format, candidateOptions,
-                             #   demandWindow, types, vacancyData (генерируемый)
+                             #   demandWindow, types, lavkaData
+    imports/                 # разбор и проверка Excel, план записи
+    contracts/               # каталог, шаблоны и сборка Word
     supabase/                # client, accessToken, env, репозитории, типы
 supabase/
   migrations/                # SQL-миграции (источник истины схемы)
@@ -70,6 +77,7 @@ supabase/
 | `/403` | `app/403/page.tsx` | Авторизованные: раздел закрыт для роли |
 | `/api/auth/login` | route handler | Публичный (сам проверяет логин и пароль) |
 | `/api/auth/logout` | route handler | Публичный (без сессии просто чистит cookie) |
+| `/api/contracts` | route handler | Сессия, права `contracts`, проект и RLS |
 | `/api/auth/token` | route handler | Только с действующей сессией |
 
 Проверку сессии, активности пользователя и права на раздел выполняет
@@ -81,51 +89,54 @@ middleware-файл называется `proxy`). Модель доступа �
 
 `PortalApp` → `PortalProvider` → `PortalShell`. Оболочка: `Sidebar` (навигация),
 `Topbar` (профиль, поиск, командная палитра), `MobileTabBar` (мобильная
-навигация), область контента с активным разделом, все четыре дровера
-(`CandidateDrawer`, `RealCandidateDrawer`, `AddressDrawer`, `RateDrawer`) и
-`ToastStack`.
+навигация), область контента с активным разделом, `ToastStack`.
+`PortalProvider` привязан к `initialUser.id`. Для активного раздела
+и каждой из трёх карточек (`RealCandidateDrawer`, `AddressDrawer`,
+`RateDrawer`) используются отдельные `SectionErrorBoundary`. Карточка
+монтируется при выборе записи.
 
 ## Контекст
 
 [`PortalContext.tsx`](../../src/components/portal/context/PortalContext.tsx) —
 единый клиентский стор (React Context + `useState`/`useCallback`/`useMemo`).
-Содержит три слоя данных:
+После восстановления маршрута (`routeReady`) данные запрашиваются
+по мере необходимости.
 
-1. **Mock-слой** (legacy): `candidates`, `addCandidate`, `addComment`,
-   `selectedCandidateId` — питает `AnalyticsTabs`, `CommandPalette`, старый
-   `CandidateDrawer`. Не рефакторится.
-2. **Real-слой (Supabase):** `realCandidates` + CRUD (`addRealCandidate`,
+1. **Кандидаты:** `realCandidates` + CRUD (`addRealCandidate`,
    `saveRealCandidate`, `archiveRealCandidate`, `restoreRealCandidate`),
    `selectedRealCandidateId`.
-3. **Справочники:** `listOptions` + операции (`addListOption`,
+2. **Справочники:** `listOptions` + операции (`addListOption`,
    `renameListOption`, `setListOptionActive`, `reorderListOption`).
-4. **Потребность (Supabase):** `demandRows` + `demandWindow` (окно дат по
+3. **Потребность (Supabase):** `demandRows` + `demandWindow` (окно дат по
    умолчанию — сегодня −14/+45 дней) + CRUD (`upsertDemandCell`,
    `deleteDemandCell`, `addDemandBulk`, `bulkSetDemandCells`),
-   `refreshDemand`. Отдельно — метаданные строки проект+город:
+   `refreshDemand`. Отдельно — метаданные строки проект+город+должность:
    `demandRowMeta` + `updateDemandRowMeta`, `refreshDemandRowMeta`
    (статус/комментарий, не привязаны к дате).
-5. **Адреса (Supabase):** `addresses` + CRUD (`addAddress`, `saveAddress`,
+4. **Адреса (Supabase):** `addresses` + CRUD (`addAddress`, `saveAddress`,
    `archiveAddressRecord`, `restoreAddressRecord`, `duplicateAddressRecord`),
    `refreshAddresses`, `selectedAddressId` + `openAddressDrawer`/
    `closeAddressDrawer`. Один объект = одна карточка (в отличие от
    «Потребности», без матрицы по датам); дефицит и укомплектованность не
    хранятся — считаются в `addressMetrics.ts`.
-6. **Ставки (Supabase):** `rateCards` + `rates` + CRUD (`addRate`,
+5. **Ставки (Supabase):** `rateCards` + `rates` + CRUD (`addRate`,
    `saveRate`, `deleteRateRecord`, `saveRateCard`, `deleteRateCardRecord`),
    `refreshRates`, `selectedRateId` + `openRateDrawer`/`closeRateDrawer`.
    Два уровня: блок условий (`rate_cards`, «проект+город+юр. лицо») и
    строка тарифа (`rates`, должность внутри блока, FK с каскадом);
    join — в `rateMetrics.ts`, доход за смену/неделю/месяц не хранится.
 
-Плюс кросс-раздельное: навигация (`activePage`), тосты, уведомления,
-`currentUser`, `can(permission)`, `signOut`, плотность таблиц.
+6. **Вакансии.** Краткий список используется также базой знаний. Дерево
+   выбранной вакансии загружается отдельно.
 
-Списка пользователей в контексте **нет**: он нужен одной панели и только
-руководителю, поэтому грузится в `TeamPanel` напрямую — тот же случай, что и
-история в `DemandHistoryDrawer`.
+В контексте также живут `activePage`, тосты, `currentUser`, `can`,
+`isVisible`, `canEdit`, `signOut` и плотность таблиц. Командная палитра может
+запросить кандидатов, паспорт вакансии — ставки. Метаданные потребности
+нужны также адресам. Список пользователей загружается в `TeamPanel`,
+история ячейки — в `DemandHistoryDrawer`. Проверки ОКК, договоры, график
+и строки маркетинга имеют локальное состояние.
 
-> **Тех-долг:** контекст крупный (~40 значений в одном `value`). При росте —
+> **Тех-долг:** контекст крупный (общее значение `value`). При росте —
 > вынос доменов в отдельные хуки (`useRealCandidates`, `useListOptions`),
 > сохраняя публичный API `usePortal()`. Пока не требуется.
 
@@ -138,14 +149,11 @@ middleware-файл называется `proxy`). Модель доступа �
 
 ## Разделы портала
 
-Переключаются клиентски (`NAV_ITEMS` в `lib/portal/constants.ts`): Обзор,
-Потребность, Адреса, Кандидаты, Описание вакансий, Ставки, Маркетинг,
-Аналитика, Уведомления, Настройки. На реальные данные Supabase переведены
-разделы **Кандидаты**, **Потребность**, **Адреса** и **Ставки** (и
-справочники в Настройках); остальные работают на mock-данных / статических
-данных (`vacancyData`). «Адреса» и «Ставки» — единственные разделы,
-доступные всем четырём ролям, вместе с «Уведомлениями» (см.
-[`../requirements/access-control.md`](../requirements/access-control.md)).
+[14 разделов](../requirements/overview.md) перечислены в `NAV_ITEMS`.
+`users` открывает панели внутри настроек. При восстановлении `/?section=…`
+проверяется право просмотра. При отсутствии выбранного раздела используется
+первый доступный по порядку меню. `visible` управляет показом пункта,
+`can_view` — открытием, `can_edit` — изменением.
 
 ## Data-flow
 
@@ -155,12 +163,12 @@ UI (Section/*.tsx)
     → repository (lib/supabase/*Repo.ts)
       → Supabase client (lib/supabase/client.ts)
         → JWT портала (/api/auth/token, 15 мин, кэш в accessToken.ts)
-          → Postgres (RLS: portal_can('<раздел>'))
+          → Postgres (RLS, права на операцию и охват строк)
 ```
 
-Компоненты не обращаются к Supabase напрямую — только через контекст, который
-вызывает репозитории. Репозитории возвращают типы из `*.types.ts`. Чистая
-логика (фильтры/метрики) не знает ни про React, ни про Supabase.
+Так устроен основной путь. Прямые обращения и серверная генерация
+договоров рассмотрены в [описании бэкенда](backend.md). Чистая логика
+фильтров и метрик не зависит от React и Supabase.
 
 ## Структура раздела «Кандидаты»
 
@@ -173,33 +181,25 @@ UI (Section/*.tsx)
 ## Структура раздела «Потребность»
 
 Оркестратор `DemandSection` берёт `demandRows`/`demandWindow` из контекста,
-прогоняет через чистые `filterDemandRows` → `listVisibleProjectCities` →
+прогоняет через чистые `filterDemandRows` → `listVisibleRows` →
 `buildDemandMatrix` (`demand/demandAggregate.ts`), считает итоги
 (`demand/demandMetrics.ts`), и композитит `DemandToolbar` + `DemandMatrix`
-(→ `DemandProjectRow` → `DemandCityRow` → `DemandCell`) + `AddDemandModal`.
-Показываются только пары проект+город, по которым уже есть запись за
-видимый период (без полного перекрёстного произведения) — только режим
-«День» реализован, Неделя/Месяц не подключены. Проекты — из
-`candidate_list_options` (`type = project`, тот же источник, что у
-кандидатов/адресов/ставок), города — из `candidate_list_options` (`type =
-city`). Каждая строка город+проект
-дополнительно несёт статус и комментарий (`staffing_demand_rows`,
-`DemandRowStatusBadge`/`DemandRowCommentButton` в `DemandCityRow`) — не
-привязаны к дате, не копируются вместе со значениями потребности.
-Редактирование ячейки — upsert/delete
-по (`project`, `city`, `demand_date`) через `staffingDemandRepo.ts`.
+(→ `DemandProjectRow` → `DemandCityGroupRow` → `DemandPositionRow` → `DemandCell`) + `AddDemandModal`.
+Показываются тройки проект + город + должность с записью в видимом
+окне. Реализован дневной режим. Справочники — `candidate_list_options`.
+Статус и комментарий в `staffing_demand_rows` относятся ко всей тройке
+и не копируются при переносе значений. Чтение — `staffing_demand_effective`.
+[Ключ ручной записи и импорт](../../src/components/portal/sections/demand/README.md).
 
 ## Структура раздела «Адреса»
 
 Оркестратор `AddressesSection` берёт `addresses` из контекста, прогоняет через
 чистую `filterAddresses` (поиск сразу по нескольким полям — адрес/метро/
 район/город/координатор/руководитель объекта), считает
-`calculateAddressMetrics` (два входа — полный список для «Всего/Активных/
-Архивных» и отфильтрованный без архива для остальных KPI, архив никогда не
-участвует в KPI), и композитит `AddressesDashboard` + `AddressesTable` +
-`AddAddressModal`. Карточку рисует `AddressDrawer`. Один адрес = одна
-карточка (в отличие от «Потребности» — без матрицы по датам); архив — не
-отдельная страница, а сегментированный переключатель поверх той же таблицы.
+`calculateAddressMetrics` по двум отфильтрованным наборам до пагинации.
+Вкладка «Архив» включает обнулённые карточки. В KPI архива попадают
+только вручную архивированные. За текущую карточку отвечает `AddressDrawer`.
+
 Проект/город/специализация — общие справочники с «Потребностью»/
 «Кандидатами» (`candidate_list_options`). Подробности —
 [`../../src/components/portal/sections/addresses/README.md`](../../src/components/portal/sections/addresses/README.md).
@@ -224,13 +224,10 @@ soft-delete, как у `staffing_demand`. Подробности —
 
 ## Источники данных
 
-- **Real (Supabase):** кандидаты, справочники списков, потребность, адреса,
-  ставки, пользователи и журнал действий.
-- **Статические (`lib/portal/vacancyData.ts`):** описания вакансий,
-  сгенерированы из Excel — файл не редактируется вручную. Данные настоящие,
-  просто не редактируются в портале.
-- **Никаких.** Обзор, Маркетинг, Аналитика и Уведомления показывают заглушку
-  `ui/SectionUnderDevelopment.tsx`.
+- В Supabase хранятся данные 12 рабочих разделов. Аналитика использует
+  историю адресов и данные карточек. Маркетинг читает строки загруженной
+  книги. Генератор договоров использует шаблоны из репозитория.
+- «Обзор» и «Уведомления» используют `ui/SectionUnderDevelopment.tsx`.
 
 **Mock-слоя в портале больше нет.** До C-7 существовали генераторы
 `generateCandidates.ts`, `generateDemand.ts`, `random.ts` и `notifications.ts`,
@@ -242,11 +239,11 @@ soft-delete, как у `staffing_demand`. Подробности —
 ## Зоны технического долга
 
 - Крупный `PortalContext` (см. выше).
-- Четыре раздела не реализованы и показывают заглушку (Обзор, Маркетинг,
-  Аналитика, Уведомления). В «Настройках» осталась панель «Отображение»:
-  переключатель плотности работает, но выбор не переживает перезагрузку.
+- Обзор и уведомления остаются в разработке. Плотность таблиц в настройках
+  не сохраняется между загрузками.
+
 - `/login` и `/403` дублируют брендблок (кандидат на общий `AuthShell`).
-- Матрица прав продублирована в SQL и TS (см. `lib/auth/roles.ts`).
+- Исходные значения в TS и SQL требуют синхронного изменения при расширении меню.
 - Режимы «Неделя»/«Месяц» в «Потребности» не реализованы (осознанно
   отложены на следующий этап, см. `demand/demandAggregate.ts`).
 
@@ -262,5 +259,7 @@ soft-delete, как у `staffing_demand`. Подробности —
    `ActiveSection` (`PortalApp.tsx`).
 6. Добавить раздел в `PortalPage` (`lib/portal/types.ts`) и **в обе матрицы
    прав**: `SECTION_ORDER`/`ROLE_PERMISSIONS` в `lib/auth/roles.ts` и
-   `portal_role_sections()` в SQL — иначе раздел не увидит никто.
+   `portal_section_order()`, `portal_role_sections()`, строки
+   `portal_section_permissions` в SQL. Проверить `PAGE_TITLES`, стартовый
+   раздел, RLS и тесты исходной матрицы.
 7. Переиспользовать примитивы из `ui/`, не дублировать их.

@@ -6,50 +6,38 @@
 
 ## Действующая модель
 
-RLS включён на **всех семнадцати** таблицах схемы `public` (одиннадцать +
-пять таблиц TASK-010 «Описание вакансии» + `address_demand_history`,
-20260807100300). Политики созданы
-только для роли `authenticated`; для `anon` политик нет ни на одной таблице —
-неавторизованный доступ запрещён по умолчанию.
+На 16 декабря 2026 RLS включён на 37 таблицах `public`, в `pg_policies`
+83 политики. Общий путь чтения проверяет `portal_can_view_section`,
+изменения — `portal_can_edit_section`. Источник прав — действующее правило
+роли с `project is null` в `portal_section_permissions`. Фильтр проектов
+пользователя проверяется отдельно. Исключения перечислены в таблице ниже.
 
-С июля 2026 политики **не безусловные**. Каждая ссылается на
-`public.portal_can('<раздел>')` — есть ли у текущего пользователя доступ к
-разделу, к которому относится таблица.
+`portal_has_project` допускает активного `head`, сотрудника с `all_projects`
+или с точным совпадением проекта в списке. `admin` сам по себе всех проектов
+не даёт. У ставки проект проверяется через `rate_cards`, у ответа ОКК —
+через родительскую проверку. Смена роли, деактивация или изменение списка
+проектов учитываются при следующем запросе независимо от срока JWT.
+История решения — [H-6](../ROLLOUT-project-access.md).
 
-С H-6 (3 августа 2026, миграция `20260803140000_project_scoped_rls_policies.sql`)
-на шести таблицах с колонкой `project` (`candidates`, `staffing_demand`,
-`staffing_demand_rows`, `staffing_demand_history`, `addresses`, `rate_cards`)
-и на `rates` (через FK на `rate_cards`) к проверке раздела добавлена
-проверка проекта. `address_demand_history` (20260807100300) добавлена уже
-с этой проверкой сразу, а не отдельной миграцией задним числом — её
-`select`-политика намеренно скопирована с `staffing_demand`
-(`portal_can('demand')`), не с `addresses`, чтобы вычисленные ячейки
-«Потребности» видел тот же менеджер/координатор, что видит саму матрицу:
+### Видимость адресов
 
-```sql
-create policy "portal_select_staffing_demand"
-  on public.staffing_demand for select to authenticated
-  using (public.portal_can('demand') and public.portal_has_project(project));
+Для SELECT из `addresses` после проверки `addresses` и проекта применяется
+`portal_can_view_address(id)`. Для `address_demand_history` нужны `demand`,
+проект и та же проверка по `address_id`. Она влияет и на итог
+`staffing_demand_effective`, выполняемой с правами вызывающего.
 
--- rates — своей колонки project нет, только rate_card_id
-create policy "portal_select_rates"
-  on public.rates for select to authenticated
-  using (public.portal_can('rates') and public.portal_has_rate_card_project(rate_card_id));
-```
+1. Несуществующий адрес скрыт. `head` и `admin` проходят дополнительную
+   проверку видимости существующего адреса. Проверки раздела и проекта остаются.
+2. Для остальных учитываются правила групп сотрудника в том же проекте и
+   городе. Правило точного адреса приоритетнее городского. Внутри уровня
+   выбирается последнее по `created_at`. Результат задаёт `visible`.
+3. Если правила своих групп нет, адрес доступен только при отсутствии
+   правил любой группы для этого адреса и города в соответствующем проекте.
 
-`portal_can` и `portal_has_project`/`portal_has_rate_card_project` читают
-роль, `is_active` и `projects` **из `portal_users`**, а не из JWT.
-Практические следствия:
-
-- смена роли или списка проектов действует со следующего запроса, перевыпуск
-  токена не нужен;
-- отключение сотрудника закрывает данные сразу, не дожидаясь истечения его
-  токена доступа (15 минут).
-
-**Роль `head` — bypass проектной проверки.** `portal_has_project()` для неё
-всегда возвращает `true` независимо от содержимого её собственного
-`projects` — архитектурное решение H-6, не default-поведение самой функции.
-Подробности и обоснование — `docs/ROLLOUT-project-access.md`.
+Панель в «Потребности» показывается роли `admin`. Для самих таблиц
+`visibility_*` применяется `portal_require_admin()`, допускающая активные
+роли `admin` и `head`. У `project_demand_updates` политика чтения проверяет
+проект. Список отметок не является историей по дням.
 
 ## Фаза C: политики переведены на VIEW/EDIT
 
@@ -79,10 +67,10 @@ C4, `20260811110300`). Пробел, зафиксированный ниже к�
 читают шесть разделов, поэтому условие чтения не может зависеть от одного
 из них. Запись осталась под `portal_can_edit_section('settings')`.
 
-**Связка «раздел + `settings`» сохранена** у `candidate_list_options`,
-`address_demand_history`, `project_import_configs` и
-`staffing_demand_imports`: раздел «Адреса»/«Кандидаты» редактируют все
-четыре роли, а справочники, историю и импорт — только head/coordinator.
+**Связка «раздел + `settings`»** применяется при записи
+`address_demand_history`, `project_import_configs` и `staffing_demand_imports`.
+Для двух последних также нужны оба просмотра при чтении.
+
 У `vacancy_*` та же связка, наоборот, **растворена** в
 `portal_can_edit_section('vacancies')` — там различие уже несёт baseline
 (`can_edit = false` у manager/recruiter).
@@ -93,17 +81,14 @@ C4, `20260811110300`). Пробел, зафиксированный ниже к�
 основной гейт записи для редактора вакансий, и оставить её на старом
 `portal_can` значило бы завести второй, расходящийся гейт.
 
-## Фаза A новой модели доступа: политики НЕ изменены
+## Фаза A в истории перехода
 
 11 августа 2026 добавлены четыре миграции (`20260811100000`…`20260811100300`,
 **применены к боевой базе 11 августа 2026**), переносящие матрицу прав из кода в таблицу
 `portal_section_permissions` и вводящие разделение `visible`/`can_view`/
 `can_edit` — см. [`ADR-005`](../architecture/decisions/ADR-005-access-control-v2.md).
 
-**Ни одна политика RLS в фазе A не переписана.** Список политик, их выражения
-и таблица «состав политик» ниже действительны как были. Изменилась только
-реализация двух функций, которые эти политики вызывают, — при неизменном
-результате:
+В фазе A сами политики ещё не менялись. Изменилась реализация функций.
 
 - `portal_can(section)` стал синонимом `portal_can_view_section(section)`;
 - `portal_role_sections(role)` читает `portal_section_permissions` вместо
@@ -112,15 +97,14 @@ C4, `20260811110300`). Пробел, зафиксированный ниже к�
 Baseline матрицы воспроизводит прежние права один в один (сверка —
 `src/lib/auth/sectionPermissionsSeed.test.ts`, 23 теста), поэтому наблюдаемое
 поведение для всех четырёх ролей не меняется. Перевод политик на явные
-`portal_can_view_section`/`portal_can_edit_section` — отдельная задача
-(фаза C).
+`portal_can_view_section`/`portal_can_edit_section` завершён в фазе C.
 
 **Ловушка фазы C, зафиксированная заранее** (учтена при реализации, см.
 раздел «Фаза C» выше). У пяти таблиц запись гейтится *вторым* разделом, а не
 своим собственным. Переводить их на `can_edit` «своего» раздела нельзя —
 роли получат права, которых у них сейчас нет:
 
-| Таблица | Запись сегодня | Во что переводить |
+| Таблица | До фазы C | После фазы C |
 |---|---|---|
 | `candidate_list_options` | `portal_can('settings')` | `portal_can_edit_section('settings')` |
 | `vacancy_*` (5 таблиц) | `vacancies` + `settings` | `portal_can_edit_section('vacancies')` — в baseline уже `false` у manager/recruiter |
@@ -128,92 +112,73 @@ Baseline матрицы воспроизводит прежние права о�
 | `project_import_configs` | `addresses` + `settings` | `... and portal_can_edit_section('settings')` |
 | `staffing_demand_imports` | `addresses` + `settings` | `... and portal_can_edit_section('settings')` |
 
-Причина: раздел «Адреса» редактируют все четыре роли, а импорт и историю —
+В исходной матрице «Адреса» редактировали все четыре роли, а импорт и историю —
 только head/coordinator. Гранулярность «роль × раздел» это одним булевым
 полем не выражает, поэтому связка «раздел + `settings`» сохраняется.
 
 ## Состав политик по таблицам
 
-| Таблица | Раздел | select | insert | update | delete |
+Наличие политики обозначено ✅. Действие требует также соответствующего
+GRANT, выполнения условий USING и WITH CHECK. Таблица не описывает
+эффективные привилегии роли или вызовы через SECURITY DEFINER.
+Проверка грантов по SEC-3 остаётся обязательной.
+
+| Таблица | Раздел и дополнительные условия | select | insert | update | delete |
 |---|---|:--:|:--:|:--:|:--:|
-| `candidates` | `candidates` | ✅ | ✅ | ✅ | ❌ |
-| `candidate_list_options` | **любой сотрудник** (чтение) / `settings` (запись) | ✅ | ✅ | ✅ | ❌ |
-| `staffing_demand` | `demand` | ✅ | ✅ | ✅ | **✅** |
-| `staffing_demand_rows` | `demand` | ✅ | ✅ | ✅ | ❌ |
-| `staffing_demand_history` | `demand` | ✅ | ❌ | ❌ | ❌ |
-| `addresses` | `addresses` | ✅ | ✅ | ✅ | ❌ |
-| `address_demand_history` | `demand` (чтение) / `addresses`+`settings` (запись) | ✅ | ✅ | ✅ | **✅** |
-| `rate_cards` | `rates` | ✅ | ✅ | ✅ | **✅** |
-| `rates` | `rates` | ✅ | ✅ | ✅ | **✅** |
-| `vacancy_projects` | `vacancies` (чтение) / `vacancies` + `settings` (запись) | ✅ | ✅ | ✅ | ❌ |
-| `vacancy_sections` | `vacancies` (чтение) / `vacancies` + `settings` (запись) | ✅ | ✅ | ✅ | **✅** |
-| `vacancy_fields` | `vacancies` (чтение) / `vacancies` + `settings` (запись) | ✅ | ✅ | ✅ | **✅** |
-| `vacancy_attachments` | `vacancies` (чтение) / `vacancies` + `settings` (запись) | ✅ | ✅ | ✅ | **✅** |
-| `vacancy_history` | `vacancies` | ✅ | ❌ | ❌ | ❌ |
-| `quality_checklists` | `quality` | ✅ | ✅ | ✅ | ❌ |
-| `quality_checklist_groups` | `quality` | ✅ | ✅ | ✅ | **✅** |
-| `quality_checklist_items` | `quality` | ✅ | ✅ | ✅ | **✅** |
-| `quality_reviews` | `quality` | ✅ | ❌ | ❌ | ❌ |
-| `quality_review_scores` | `quality` | ✅ | ❌ | ❌ | ❌ |
+| `candidates` | `candidates`, проект | ✅ | ✅ | ✅ | ❌ |
+| `candidate_list_options` | активный сотрудник / запись `settings` | ✅ | ✅ | ✅ | ❌ |
+| `staffing_demand` | `demand`, проект | ✅ | ✅ | ✅ | ✅ |
+| `staffing_demand_rows` | `demand`, проект | ✅ | ✅ | ✅ | ❌ |
+| `staffing_demand_history` | `demand`, проект | ✅ | ❌ | ❌ | ❌ |
 | `portal_users` | — | ❌ | ❌ | ❌ | ❌ |
 | `portal_sessions` | — | ❌ | ❌ | ❌ | ❌ |
 | `portal_audit_log` | — | ❌ | ❌ | ❌ | ❌ |
+| `addresses` | `addresses`, проект | ✅ | ✅ | ✅ | ❌ |
+| `rate_cards` | `rates`, проект | ✅ | ✅ | ✅ | ✅ |
+| `rates` | `rates`, проект блока | ✅ | ✅ | ✅ | ✅ |
+| `portal_login_attempts` | — | ❌ | ❌ | ❌ | ❌ |
+| `vacancy_projects` | `vacancies` | ✅ | ✅ | ✅ | ❌ |
+| `vacancy_sections` | `vacancies` | ✅ | ✅ | ✅ | ✅ |
+| `vacancy_fields` | `vacancies` | ✅ | ✅ | ✅ | ✅ |
+| `vacancy_attachments` | `vacancies` | ✅ | ✅ | ✅ | ✅ |
+| `vacancy_history` | `vacancies` | ✅ | ❌ | ❌ | ❌ |
+| `project_import_configs` | `addresses` + `settings`, проект | ✅ | ✅ | ✅ | ✅ |
+| `staffing_demand_imports` | `addresses` + `settings`, проект | ✅ | ✅ | ✅ | ❌ |
+| `address_demand_history` | `demand` / запись `addresses` + `settings`, проект | ✅ | ✅ | ✅ | ✅ |
+| `portal_section_permissions` | — | ❌ | ❌ | ❌ | ❌ |
+| `quality_checklists` | `quality` | ✅ | ✅ | ✅ | ❌ |
+| `quality_checklist_groups` | `quality` | ✅ | ✅ | ✅ | ✅ |
+| `quality_checklist_items` | `quality` | ✅ | ✅ | ✅ | ✅ |
+| `quality_reviews` | `quality`, проект | ✅ | ❌ | ❌ | ❌ |
+| `quality_review_scores` | `quality`, проект | ✅ | ❌ | ❌ | ❌ |
+| `knowledge_materials` | `knowledge` | ✅ | ✅ | ✅ | ❌ |
+| `staff_directory` | `staff` | ✅ | ✅ | ✅ | ❌ |
+| `staff_schedule_months` | `staff` | ✅ | ✅ | ✅ | ❌ |
+| `quality_employees` | — | ❌ | ❌ | ❌ | ❌ |
+| `project_contracts` | `contracts`, проект | ✅ | ✅ | ❌ | ✅ |
+| `demand_map_reports` | `demand`, проект | ✅ | ❌ | ❌ | ❌ |
+| `visibility_groups` | `portal_require_admin()` | ✅ | ✅ | ✅ | ✅ |
+| `visibility_group_members` | `portal_require_admin()` | ✅ | ✅ | ✅ | ✅ |
+| `visibility_rules` | `portal_require_admin()` | ✅ | ✅ | ✅ | ✅ |
+| `project_demand_updates` | проект | ✅ | ❌ | ❌ | ❌ |
+| `marketing_workbook_rows` | `marketing` | ✅ | ❌ | ❌ | ❌ |
 
-Обоснование исключений:
+- В `staffing_demand` очистка удаляет ручную строку. Историю пишут триггеры.
+  У кандидатов, адресов и справочников используется архив или деактивация.
+  У ставок и договоров удаление физическое.
+- DELETE снимков нужен при отмене импорта. Прямой DELETE адресов не
+  предусмотрен. [Отмена](../requirements/addresses.md#известные-ограничения-импорта)
+  состоит из нескольких запросов.
+- В `project_contracts` INSERT требует активный проект из справочника и
+  `created_by = portal_current_user_id()`. UPDATE не предусмотрен.
+- У вакансии разрешена архивация, у её полей, разделов и вложений —
+  физическое удаление. История сохраняется. Запись дерева через RPC требует
+  редактирования `vacancies`. Название проекта не ограничивает чтение
+  справочника вакансий, базы знаний, маркетинга или графика.
 
-- **`staffing_demand` — единственная таблица с delete-политикой.** Очистка
-  ячейки в матрице это физическое удаление строки (у таблицы нет
-  `archived_at`), поэтому право на `delete` необходимо для работы UI. Оно
-  осталось у всех, у кого есть раздел «Потребность»: это штатное действие
-  координатора, а не административная операция.
-- **`candidates`, `candidate_list_options` и `addresses` без delete** —
-  используется soft-delete: `archived_at` у кандидатов и адресов, `is_active
-  = false` у справочников. У `addresses` доступ ко всем трём операциям
-  (`select`/`insert`/`update`) есть у всех четырёх ролей — единственная
-  таблица данных, не ограниченная по ролям так же строго, как остальные.
-- **`candidate_list_options`: читают все, правит только «Настройки».**
-  Подсказки нужны в карточке кандидата любой роли, а редактируются лишь в
-  одном месте.
-- **`rate_cards`/`rates` — вторая пара таблиц с delete-политикой**, вместе
-  со `staffing_demand`. У «Ставок» нет соображений для истории устаревшего
-  тарифа, поэтому удаление — обычный `DELETE`, а не `archived_at`. Доступ ко
-  всем четырём операциям есть у всех четырёх ролей, как у `addresses` —
-  «Ставки» не ограничены по ролям так же строго, как большинство разделов.
-- **`staffing_demand_history` только на чтение** — записи создаются
-  исключительно триггерами `log_staffing_demand_change` и
-  `log_staffing_demand_rows_change` (`SECURITY DEFINER`).
-- **`address_demand_history` — читает аудитория «Потребности», пишет
-  аудитория «Адресов», обе стороны — в рамках своего проекта.** `select`
-  проверяет `portal_can('demand') and portal_has_project(project)` (не
-  `addresses`), иначе менеджер/координатор не увидел бы залоченные
-  вычисленные ячейки матрицы через `staffing_demand_effective()`, хотя сам
-  раздел «Адреса» ему не доступен. `insert`/`update`/`delete` —
-  `portal_can('addresses') and portal_can('settings') and
-  portal_has_project(project)`: пишет только пайплайн импорта
-  (`src/lib/imports/`), не UI «Потребности» напрямую. Прецедент на
-  `portal_has_project` для записи — `addresses` (H-6 project-scoped её
-  `insert`/`update`), не `staffing_demand_imports` (она заведена до H-6 и
-  project вообще не проверяет) — без этой проверки координатор одного
-  проекта мог бы вставить или удалить снимок истории чужого проекта.
-  `delete` есть (в отличие от `staffing_demand_history`) — нужен откату
-  импорта (`revertImport.ts`).
-- **Пять таблиц раздела «Описание вакансии» — единственный случай, где
-  запись строже чтения на уровне одного раздела.** Читают все, у кого есть
-  `vacancies` (все 4 роли — раздел виден всем, как «Адреса»/«Ставки»), но
-  `insert`/`update`/`delete` дополнительно требуют `portal_can('settings')` —
-  тот же приём, что уже применяет `candidate_list_options` (settings есть
-  только у head/coordinator в `roles.ts`), а не отдельная функция проверки
-  роли. `vacancy_projects` без delete (soft-delete через `archived_at`, как
-  `addresses`); у трёх дочерних таблиц delete есть — это настоящее удаление
-  строки поля/раздела/вложения (не самой вакансии), их история переживает
-  удаление в `vacancy_history`. Основной путь записи для UI — RPC
-  `portal_save_vacancy_project_tree`/`portal_duplicate_vacancy_project`
-  (`SECURITY DEFINER`, проверяют то же самое условие сами, независимо от
-  политик таблиц); прямые политики — вторая линия защиты и путь для точечных
-  операций вроде архивации всей вакансии.
 - **`quality_reviews`/`quality_review_scores` — только чтение** (TASK-013).
   Отсутствие INSERT/UPDATE-политик здесь не забывчивость, а решение:
-  единственный путь записи — `portal_save_quality_review`
+  путь сохранения баллов — `portal_save_quality_review`
   (`SECURITY DEFINER`), которая пересчитывает проценты из проставленных
   баллов. Разреши прямую запись — и `total_score` стал бы полем, куда клиент
   присылает любое число независимо от баллов (ADR-006). Гранты на запись
@@ -222,37 +187,40 @@ Baseline матрицы воспроизводит прежние права о�
   legacy-триггер платформы выдал обеим ролям полный набор прав, включая
   TRUNCATE (который RLS не проверяет вовсе) — устранено миграцией
   20260818100800, см. docs/database/migrations.md. Шаблоны (`quality_checklist*`), наоборот,
-  редактируются обычным CRUD: производных значений у них нет. У самих
+  имеют политики записи. Редактор вызывает `portal_save_quality_checklist_tree`.
+  Архивация проверки выполняется через `portal_archive_quality_review`. У самих
   шаблонов нет delete (архивируются), у блоков и пунктов есть — пока на них
   не сослалась ни одна проверка, дальше останавливает `on delete restrict`.
-- **Три таблицы `portal_*` закрыты полностью** — ни одной политики, гранты
-  отозваны. Работа с ними идёт только через `SECURITY DEFINER` функции,
-  которые сами проверяют право вызывающего. Поэтому `password_hash` не может
-  уехать клиенту: маршрута, который бы его вернул, не существует.
+- У пяти таблиц `portal_*` в матрице и у `quality_employees` прямых
+  политик нет. Проверки полномочий внутри административных RPC обязательны.
 
 ## Функции доступа
 
-| Функция | Кому доступна | Назначение |
+Далее указано назначение функций и предполагаемый контекст вызова.
+Это не инвентаризация EXECUTE. Для аудита проверяют фактические права,
+включая наследование и PUBLIC, и условия внутри функций.
+
+| Функция | Контекст вызова | Назначение |
 |---|---|---|
 | `portal_can(section)` | anon, authenticated | Есть ли у запроса доступ к разделу. Используется в политиках. С `20260811100200` — синоним `portal_can_view_section` |
-| `portal_can_view_section(section)` | anon, authenticated | Фаза A: может ли открыть раздел и читать данные. Для `select`-политик. **Пока не используется ни одной политикой** |
-| `portal_can_edit_section(section)` | anon, authenticated | Фаза A: может ли изменять данные раздела. Для `insert`/`update`/`delete`. Проверять `can_view` отдельно не нужно — гарантировано `check`-инвариантом. **Пока не используется ни одной политикой** |
-| `portal_section_order()` | anon, authenticated | Фаза A: канонический список прав в порядке меню (10 разделов + `users`). Задаёт допустимые значения `section` и порядок в `portal_role_sections()` |
+| `portal_can_view_section(section)` | anon, authenticated | Фаза A: может ли открыть раздел и читать данные. Для `select`-политик. |
+| `portal_can_edit_section(section)` | anon, authenticated | Фаза A: может ли изменять данные раздела. Для `insert`/`update`/`delete`. Проверять `can_view` отдельно не нужно — гарантировано `check`-инвариантом. |
+| `portal_section_order()` | anon, authenticated | Фаза A: канонический список прав в порядке меню (14 разделов + `users`). Задаёт допустимые значения `section` и порядок в `portal_role_sections()` |
 | `portal_has_project(project)` | anon, authenticated | H-6: есть ли доступ к проекту. `head` — всегда `true` (bypass), `all_projects = true` — тоже; остальные — `project = any(portal_users.projects)` |
 | `portal_has_rate_card_project(rate_card_id)` | anon, authenticated | H-6: то же самое для `rates` — своей колонки `project` нет, ищет её через `rate_cards` |
 | `portal_role_sections(role)` | anon, authenticated | Матрица «роль → разделы» в порядке меню. С `20260811100200` читает `portal_section_permissions`; сигнатура и результат прежние, но функция стала `stable` + `security definer` (см. ADR-005) |
 | `portal_role_permissions(role)` | anon, authenticated | Фаза D: матрица роли как объект `{раздел: {visible, can_view, can_edit}}` — то, что уезжает клиенту внутри `portal_user_json`. Только UX, доступ решают политики |
 | `portal_admin_list_section_permissions()` | authenticated | Фаза D: вся матрица для «Настройки → Доступы». Внутри — `portal_require_admin()` |
-| `portal_admin_set_section_permission(role, section, visible, can_view, can_edit)` | authenticated | Фаза D: правка одной ячейки + запись «было → стало» в журнал. Только head. У `head` разделы `settings`/`users` отключить нельзя |
-| `portal_admin_set_user_projects(user_id, projects, all_projects)` | authenticated | Фаза D: проекты пользователя и признак «все проекты» + журнал. Только head |
-| `portal_save_vacancy_project_tree(project_id, expected_version, payload)` | authenticated | TASK-010: атомарное сохранение дерева вакансии (проект+разделы+поля+вложения), проверяет `vacancies`+`settings` и `version` (оптимистическая блокировка) сама |
+| `portal_admin_set_section_permission(role, section, visible, can_view, can_edit)` | authenticated | Фаза D: правка одной ячейки + запись «было → стало» в журнал. Через `portal_require_admin()`. У `head` разделы `settings`/`users` отключить нельзя |
+| `portal_admin_set_user_projects(user_id, projects, all_projects)` | authenticated | Фаза D: проекты пользователя и признак «все проекты» + журнал. Через `portal_require_admin()` |
+| `portal_save_vacancy_project_tree(project_id, expected_version, payload)` | authenticated | TASK-010: атомарное сохранение дерева вакансии (проект+разделы+поля+вложения), проверяет редактирование `vacancies` и `version` (оптимистическая блокировка) сама |
 | `portal_duplicate_vacancy_project(project_id)` | authenticated | TASK-010: копирует вакансию целиком под новым id, та же проверка доступа |
 | `search_vacancy_projects(query)` | authenticated | TASK-010: substring-поиск id вакансий по названию/разделам/полям; пусто, если нет `vacancies` |
 | `staffing_demand_effective(p_from, p_to)` | authenticated | 20260807100300: читает `staffing_demand`+`address_demand_history` за диапазон дат. Обычная `language sql` функция без `SECURITY DEFINER` — выполняется с правами вызывающего, RLS обеих таблиц применяется как при прямом `SELECT`, отдельных прав не требует |
 | `portal_current_user_id()` / `portal_current_session_id()` | anon, authenticated | Claim'ы `sub` / `sid` текущего JWT |
-| `portal_login`, `portal_session_context`, `portal_logout` | anon, authenticated | Вход, проверка сессии, выход |
+| `portal_login`, `portal_session_context`, `portal_logout` | portal_auth_caller, authenticated | Вход, проверка сессии, выход |
 | `portal_admin_*` | authenticated | Управление пользователями и журнал. Внутри — `portal_require_admin()` |
-| `portal_require_admin`, `portal_user_json`, `portal_assert_password` | — | Внутренние помощники, грантов нет |
+| `portal_require_admin`, `portal_user_json`, `portal_assert_password` | — | Внутренние помощники |
 | `portal_bootstrap_admin` | — | Первый администратор, только владельцем из SQL-редактора |
 
 ## Ключи и аутентификация
@@ -262,8 +230,8 @@ Baseline матрицы воспроизводит прежние права о�
 - Supabase Auth не используется. Пароли лежат в `portal_users.password_hash`
   (bcrypt через `pgcrypto`), сессии — в `portal_sessions` (в базе только
   sha256 от токена).
-- Токен доступа к данным портал подписывает сам секретом проекта
-  (`SUPABASE_JWT_SECRET`), с `role: authenticated` и `sub` = id пользователя
+- Токен доступа к данным портал подписывает ключом ES256
+  (`SUPABASE_JWT_PRIVATE_JWK`), с `role: authenticated` и `sub` = id пользователя
   портала. Поэтому `auth.uid()` продолжает работать, и `changed_by` в истории
   «Потребности» по-прежнему проставляет база, а не клиент.
 
@@ -281,24 +249,15 @@ Baseline матрицы воспроизводит прежние права о�
    Остаток долга: разграничение сейчас на уровне строк (какие проекты видны),
    не на уровне колонок (см. пункт 2 ниже) — увидев кандидата своего проекта,
    сотрудник видит все его поля, включая PII.
-2. **Вся PII доступна всем ролям с разделом «Кандидаты»** — то есть всем
-   четырём, в рамках их проектов после H-6. ФИО, телефон, telegram,
-   `salary_card`. Для 152-ФЗ это требует внимания — отдельная задача
-   column-level protection, не входит в H-6.
-3. **Матрица прав продублирована** в SQL (`portal_role_sections`) и TS
-   (`src/lib/auth/roles.ts`). Рассинхронизацию не поймают ни типы, ни тесты.
-   Частично закрыто фазой A: SQL-сторона больше не хардкод, а таблица
-   `portal_section_permissions`, и расхождение с `roles.ts` теперь ловит
-   `sectionPermissionsSeed.test.ts` на каждом прогоне. Но `roles.ts` пока
-   остаётся рантайм-источником прав для фронтенда — окончательно дубль
-   уйдёт в фазах D/E, когда матрица поедет клиенту из базы.
-4. **`portal_login` доступен `anon`** — иначе форма входа не работала бы.
-   Защита от перебора: 10 неудачных попыток на логин за 15 минут.
-5. **Нет автоматических тестов RLS** (находка H-13, отдельная) — матрица
-   прав, включая теперь и проектную проверку, проверена вручную (`curl`
-   против реального PostgREST под несколькими ролями, см.
-   `docs/ROLLOUT-project-access.md`), но регрессию в будущей миграции
-   поймать некому.
+2. Персональные данные кандидата видны целиком сотруднику с правом
+   просмотра и доступом к проекту. Ограничения на уровне колонок остаются
+   отдельной задачей для соблюдения требований к персональным данным.
+3. Клиент получает права из БД. Резервный список в `roles.ts` и начальное
+   заполнение сверяют тесты. Они не проверяют настройки конкретного проекта.
+4. Вход ограничен по IP. Три auth-RPC вызываются сервером с отдельным JWT.
+5. [Тесты RLS](../../src/testing/rls/README.md) работают в изолированной
+   среде по миграциям Git. Изменения, существующие только в подключённой
+   базе, таким прогоном не воспроизводятся.
 
 ## Как проверить политики в боевой базе
 
@@ -313,3 +272,9 @@ npx supabase db query --linked "select p.proname, array_agg(a.rolname) from pg_p
 ```
 
 Оба запроса read-only и безопасны для прода.
+
+Первый запрос показывает политики, второй — явные ACL функций. Чтобы
+проверить фактическое право выполнения с учётом PUBLIC и наследования,
+используют `has_function_privilege`. Для таблиц применяется
+[`verify-grants.sql`](../../scripts/verify-grants.sql) по
+[регламенту SEC-3](migrations.md).

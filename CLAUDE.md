@@ -41,7 +41,7 @@
 **«ВКР — Ваш кадровый ресурс»** — внутренний портал для управления
 потребностью в персонале, кандидатами, описанием вакансий и связанными
 кадровыми процессами. Доступ только для сотрудников: учётные записи создаёт
-руководитель в разделе «Настройки → Команда и роли», самостоятельной
+руководитель или администратор в разделе «Настройки → Команда и роли», самостоятельной
 регистрации нет. Проект развивается по модульному принципу: каждый крупный
 раздел живёт в своей доменной папке.
 
@@ -90,14 +90,14 @@
 
 | Путь | Назначение |
 |------|-----------|
-| `src/app/` | Роуты App Router: `/` (портал), `/login`, `/403`, `api/auth/*`, `layout.tsx`, `icon.svg` |
+| `src/app/` | Роуты App Router: `/` (портал), `/login`, `/403`, `api/auth/*`, `api/contracts`, `layout.tsx`, `icon.svg` |
 | `src/proxy.ts` | Middleware (Next.js 16 переименовал `middleware`→`proxy`): сессия, активность пользователя, права на раздел |
 | `src/components/portal/PortalApp.tsx` | Корень портала: провайдер + оболочка + переключение разделов по `activePage` |
 | `src/components/portal/context/` | `PortalContext.tsx` — единый клиентский стор (кандидаты, потребность, адреса, ставки, справочники, `currentUser`/`can`) |
 | `src/components/portal/layout/` | `Sidebar`, `Topbar`, `MobileTabBar` |
 | `src/components/portal/ui/` | Общие примитивы: `Button`, `Badge`, `Panel`, `StatCard`, `Modal`, `Drawer`, `Combobox`, `Icon`, `PageHead`, `ToastStack`, … |
-| `src/components/portal/sections/` | Разделы портала (обзор, потребность, кандидаты, вакансии, маркетинг, аналитика, уведомления, настройки) |
-| `src/lib/auth/` | Авторизация: `roles` (матрица прав), `session`, `serverSession`, `jwt`, `middleware`, `env` |
+| `src/components/portal/sections/` | 14 разделов, [карта и источники](docs/requirements/overview.md) |
+| `src/lib/auth/` | Авторизация: `roles` (роли и исходные права), `permissions`, `session`, `serverSession`, `jwt`, `middleware`, `env` |
 | `src/lib/portal/` | Клиентские данные/утилиты: `constants` (навигация), `format`, `candidateOptions`, `demandWindow`, `types` |
 | `src/lib/supabase/` | Data-слой: `client`, `accessToken`, `env`, репозитории, типы |
 | `supabase/migrations/` | SQL-миграции (источник истины для схемы БД) |
@@ -145,7 +145,8 @@ Mock-дровера `sections/CandidateDrawer.tsx` больше нет — уд�
 с генераторами выдуманных данных. `CommandPalette` (⌘K) ищет по реальному
 реестру и открывает `RealCandidateDrawer`.
 
-Разделы «Обзор», «Аналитика», «Маркетинг» и «Уведомления» показывают
+«Аналитика» показывает карту Лавки, «Маркетинг» — отчёт по лидам.
+Разделы «Обзор» и «Уведомления» показывают
 заглушку `ui/SectionUnderDevelopment.tsx`: их прежнее содержимое было
 выдуманным. Разделы остались в меню и в матрице прав — заглушка честно
 сообщает, что появится и от чего это зависит. **Никаких чисел, процентов,
@@ -161,9 +162,10 @@ Mock-дровера `sections/CandidateDrawer.tsx` больше нет — уд�
 [`addresses/README.md`](src/components/portal/sections/addresses/README.md),
 бизнес-правила — [`docs/requirements/addresses.md`](docs/requirements/addresses.md).
 
-Один адрес = одна карточка (в отличие от «Потребности» — без матрицы по
-датам). Раздел доступен **всем четырём базовым ролям** — вместе с
-«Уведомлениями» единственный такой случай. Специализация (`position`) — тот же справочник
+Карточка хранит текущее состояние объекта. Снимки по датам находятся в
+`address_demand_history`. Чтение зависит от раздела, проекта и видимости адреса.
+
+Специализация (`position`) — тот же справочник
 `candidate_list_options`, что у «Потребности»/«Кандидатов», не отдельный.
 Дефицит и укомплектованность **не хранятся в БД** — считаются на клиенте;
 при отсутствии потребности укомплектованность явно `100%`. Документы —
@@ -186,9 +188,8 @@ Mock-дровера `sections/CandidateDrawer.tsx` больше нет — уд�
 юр. лицо» (зарплатный проект, бонусы, акции, надбавки, менеджер, работа
 офиса), общий для всех тарифов блока; `public.rates` — строка тарифа по
 должности внутри блока, связана с ним настоящим FK с каскадом
-(`rate_card_id ... on delete cascade`). Раздел доступен всем четырём базовым
-ролям, как «Адреса». Доход за смену/неделю/месяц **не хранится** — считается на
-клиенте из ставок и графика. Удаление — настоящее (`DELETE`), не архив: у
+(`rate_card_id ... on delete cascade`). Учитываются права `rates` и проект блока. Доход за смену/неделю/месяц **не хранится** — считается на
+клиенте из ставок, графика, числа смен и премии. Удаление — настоящее (`DELETE`), не архив: у
 устаревшего тарифа нет исторической ценности. Список проектов раздела —
 `candidate_list_options` (`list_type = project`), общий для всего портала
 (см. `docs/database/migrations.md`, миграция `20260731120000`).
@@ -200,9 +201,10 @@ Mock-дровера `sections/CandidateDrawer.tsx` больше нет — уд�
 `AuditLogPanel.tsx`, `CandidateListsPanel.tsx`, `userForm.ts` (чистая
 валидация + тесты). Детали — [`settings/README.md`](src/components/portal/sections/settings/README.md).
 
-Панели «Команда и роли» и «Журнал действий» видит только роль
-«Руководитель». Список пользователей грузится в `TeamPanel`, а не в
-`PortalContext` — он нужен одной панели и одной роли.
+Панели команды, доступов, журнала и импортов требуют `can("users")`.
+Список пользователей загружается в `TeamPanel`. Административные RPC
+проверяют активную роль `admin` или `head`. Панель видимости из этой папки
+открывается в «Потребности» для `admin`.
 
 ## 6.4. Раздел «Описание вакансии»
 
@@ -222,9 +224,10 @@ TASK-010: реальные данные Supabase (`vacancy_projects`/`vacancy_se
 11 августа 2026, см. `docs/database/migrations.md`) вместо статического `vacancyData.ts`
 (удалён). Структура вакансии не фиксирована: разделы и поля — полностью
 произвольные, кроме системного раздела «Общая информация» (не удаляется, не
-архивируется). Раздел доступен всем четырём базовым ролям, но **редактируют
-только head и coordinator** (`portal_can('settings')` как гейт записи) — в
-отличие от «Адресов»/«Ставок», где все четыре базовые роли и читают, и пишут.
+архивируется). Запись проверяет `portal_can_edit_section('vacancies')`.
+У четырёх исходных ролей стартовая настройка разрешает запись `head`
+и `coordinator`. Назначенные права хранятся в базе.
+
 Сохранение дерева — одна атомарная RPC-функция с проверкой версии
 (оптимистическая блокировка), не последовательные запросы. `rich_text` —
 облегчённое подмножество Markdown, не WYSIWYG. Excel — только разовый
@@ -238,7 +241,8 @@ TASK-010: реальные данные Supabase (`vacancy_projects`/`vacancy_se
   только publishable-ключ; `service_role` в коде не используется.
 - **Репозитории:** `candidatesRepo.ts`, `candidateListOptionsRepo.ts`,
   `staffingDemand*Repo.ts`, `portalUsersRepo.ts`, `addressesRepo.ts`,
-  `ratesRepo.ts` — вся работа с БД, возвращают типы.
+  `ratesRepo.ts` и др. — типизированный слой доступа. Фактические исключения
+  перечислены в [backend.md](docs/architecture/backend.md).
 - **Типы:** `candidates.types.ts`, `candidateListOptions.types.ts`,
   `addresses.types.ts`, `rates.types.ts` и др. выведены из
   `database.types.ts` (у `addresses` поле `document_links`, у `rates` поле
@@ -247,6 +251,7 @@ TASK-010: реальные данные Supabase (`vacancy_projects`/`vacancy_se
   RLS полностью), а типизированный RPC-клиент, поэтому написан руками
   отдельно от `Database`.
 - **Миграции:** `supabase/migrations/*.sql` — источник истины для схемы.
+  При сверке обнаружены [расхождения с журналом БД](docs/database/migrations.md).
 - **Env (в `.env.local`, НЕ коммитить):** `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_JWT_PRIVATE_JWK`
   (серверная, без `NEXT_PUBLIC_`; до C-5 это был `SUPABASE_JWT_SECRET`).
@@ -266,16 +271,20 @@ Supabase Auth не используется — портал ведёт поль
   администратору.
 - Сессия — httpOnly-cookie; токен доступа к PostgREST портал подписывает сам
   (`src/lib/auth/jwt.ts`) и обновляет через `/api/auth/token`.
-- **Матрица прав живёт в двух местах** — `src/lib/auth/roles.ts` и
-  `public.portal_role_sections()` в SQL. Меняется всегда в обоих:
-  рассинхронизацию не поймают ни типы, ни тесты.
-- Новый раздел портала нужно добавить в `PortalPage`, `NAV_ITEMS`,
-  `ActiveSection` **и в обе матрицы прав**.
-- **Ролей шесть:** четыре базовые (`head`, `coordinator`, `manager`,
-  `recruiter`) плюс `okk` («ОКК») и `marketolog` («Маркетолог»). Последние
-  две заведены без единого права — их разделы назначает руководитель в
-  «Настройки → Доступы». Новая роль = значение enum `portal_user_role` +
-  строки в `portal_section_permissions` (отдельными миграциями: значение
+- **Права** приходят через `portal_user_json()` из `portal_section_permissions`.
+  `roles.ts` хранит исходную матрицу для тестов и резервной проверки.
+  Изменения исходной матрицы вносить одновременно в TS и SQL.
+  Действующие назначения редактируются в «Настройки → Доступы».
+- Новый раздел добавить в `PortalPage`, `NAV_ITEMS`, `PAGE_TITLES`,
+  `ActiveSection`, `SECTION_ORDER` и `ROLE_PERMISSIONS`. В SQL проверить
+  `portal_section_order()`, `portal_role_sections()`, заполнить права всех ролей
+  и проверить политики чтения и записи.
+- **Ролей одиннадцать** — `admin`, `head`, `head_cc`, `head_or`, `lead_recruiter`,
+  `lead_manager`, `coordinator`, `manager`, `recruiter`, `okk`, `marketolog`.
+  Для `okk` и `marketolog` исходные списки в `roles.ts` пусты.
+  При создании этих ролей права назначались отдельно в «Настройки → Доступы».
+  Новая роль = значение enum `portal_user_role` +
+  строки в `portal_section_permissions` (отдельными миграциями:
   enum нельзя использовать в создавшей его транзакции) + `PORTAL_ROLES`,
   `ROLE_LABELS`, `ROLE_PERMISSIONS` в `roles.ts`.
 - **Генерируемые файлы (не редактировать вручную):**

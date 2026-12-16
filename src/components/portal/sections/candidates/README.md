@@ -24,7 +24,7 @@
 берутся из `ui/primitives.module.css` (`.table`, `.colSticky`, `.nameCell`,
 `.pager`). Раздел подключает их через `primitives.*` и добавляет сверху свой
 `styles.table` только ради `min-width`. Копировать блок таблицы обратно в
-раздел не нужно — см. [`architecture/frontend.md`](../../../../docs/architecture/frontend.md).
+раздел не нужно — см. [`architecture/frontend.md`](../../../../../docs/architecture/frontend.md).
 
 Карточка-дровер использует `RealCandidateDrawer.module.css` — файл переехал
 в эту папку вместе с удалением mock-дровера (C-7), с которым раньше был
@@ -35,10 +35,15 @@
 
 ## Поток данных
 
+Загрузка нужна при открытии реестра, карточки и для командной палитры.
+Просмотр и редактирование зависят от `candidates`, доступные строки — от
+проекта. «Показать ещё» добавляет по 20 строк из локального списка. В расчёт
+метрик и экспорт передаётся полный результат фильтрации.
+
 ```
 CandidatesSection
   → usePortal(): realCandidates, addRealCandidate, openRealCandidateDrawer, …
-  → filterCandidates(realCandidates, {search, project, stage, showArchived})
+  → filterCandidates(realCandidates, {search, project, stage, position, showArchived})
   → calculateCandidateMetrics(filtered)
   → <CandidatesTable rows=filtered.slice(…) onRowClick=openRealCandidateDrawer />
   → <AddCandidateModal onSubmit=addRealCandidate />
@@ -85,7 +90,7 @@ CRUD выполняют репозитории (`lib/supabase/candidatesRepo.ts`
 
 ## Добавление кандидата
 
-`AddCandidateModal` собирает минимум (ФИО обязательно) и вызывает
+`AddCandidateModal` собирает минимум (обязательны ФИО и проект) и вызывает
 `addRealCandidate` из контекста → `candidatesRepo.createCandidate` → вставка в
 Supabase → список в контексте обновляется, показывается тост. Остальные поля
 заполняются позже в карточке.

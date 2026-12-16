@@ -5,8 +5,10 @@
 
 ## Запуск проекта
 
+Используйте Node.js 24 (`.nvmrc`, `engines`) и npm 11, как в CI.
+
 ```bash
-npm install        # установка зависимостей
+npm ci             # установка по package-lock.json
 npm run dev        # dev-сервер (next dev)
 ```
 
@@ -37,10 +39,12 @@ Keys), приватная есть только у портала — она б�
 была симметричной, переменной `SUPABASE_JWT_SECRET` (HS256) — она больше не
 читается кодом, см. [`ROLLOUT-jwt-signing-keys.md`](ROLLOUT-jwt-signing-keys.md).
 
-Без переменных Supabase клиент бросит понятную ошибку
-(`Missing environment variable…`, см. `lib/supabase/env.ts`). Без
-`SUPABASE_JWT_PRIVATE_JWK` симптом другой: **вход пройдёт, а данные не
-загрузятся** — `/api/auth/token` вернёт 500, запросы к Supabase получат 401.
+При отсутствии переменных проверьте `src/lib/supabase/env.ts` и
+`src/lib/auth/env.ts`. Сервер подписывает и служебный JWT
+`portal_auth_caller`. Поэтому ошибка JWK, включая отсутствие `kid`, может
+проявиться уже при `POST /api/auth/login` (502). Для существующей сессии
+проверяйте также `/api/auth/token` и ответы PostgREST. Пустая выборка сама
+по себе не доказывает ошибку ключа. Учитывайте права раздела и проекта.
 
 Перенос проекта на другой компьютер целиком (что едет через git, что руками,
 чек-лист приёмки) — [`SETUP-NEW-MACHINE.md`](SETUP-NEW-MACHINE.md).
@@ -54,8 +58,9 @@ Keys), приватная есть только у портала — она б�
 select public.portal_bootstrap_admin('admin', 'Имя Фамилия', '<пароль>');
 ```
 
-Функция работает, только пока в `portal_users` нет ни одной записи, и никому
-не выдана по грантам. Дальше пользователи создаются в «Настройки → Команда и
+Это однократное действие владельца только для пустой `portal_users`.
+Клиентским ролям право вызова этой функции не выдаётся по регламенту.
+При подключении к существующей базе оно не требуется. Дальше пользователи создаются в «Настройки → Команда и
 роли». Дефолтного пароля в репозитории нет намеренно.
 
 ## Проверки
@@ -63,7 +68,7 @@ select public.portal_bootstrap_admin('admin', 'Имя Фамилия', '<пар�
 ```bash
 npm run typecheck  # проверка типов (tsc --noEmit)
 npm run lint       # ESLint (eslint-config-next)
-npm test           # Vitest, чистая логика (фильтры, метрики, права ролей)
+npm test           # Vitest, логика и тесты с подменой клиентов
 npm run build      # production-сборка (next build)
 ```
 
@@ -98,8 +103,10 @@ npm run build      # production-сборка (next build)
 4. Пункт меню — в `NAV_ITEMS` (`lib/portal/constants.ts`); ветку рендера — в
    `ActiveSection` (`PortalApp.tsx`).
 5. Раздел — в `PortalPage` (`lib/portal/types.ts`) и **в обе матрицы прав**:
-   `lib/auth/roles.ts` и `portal_role_sections()` в SQL. Пропустите одну —
-   раздел либо не увидит никто, либо он будет виден без данных.
+   `SECTION_ORDER` и `ROLE_PERMISSIONS` в `lib/auth/roles.ts`. В SQL сверить
+   `portal_section_order()` и `portal_role_sections()`, заполнить
+   `portal_section_permissions` для всех ролей, проверить RLS и гранты.
+   Также указать заголовок в `PAGE_TITLES`. Право `users` остаётся вне меню.
 6. Переиспользовать примитивы из `ui/`.
 
 ## Как добавить поле кандидата
@@ -111,7 +118,7 @@ npm run build      # production-сборка (next build)
 3. Поле автоматически появится в `Candidate`/`CandidateInsert`/`CandidateUpdate`.
 4. Обновить UI: `RealCandidateDrawer` (редактирование), при необходимости
    `AddCandidateModal`, `CandidatesTable`, CSV-экспорт, фильтры/метрики.
-5. `tsc` → `lint` → `build`; проверить в браузере.
+5. Выполнить [все обязательные проверки](testing/strategy.md#обязательный-набор-проверок-перед-завершением-задачи) и проверить в браузере.
 
 ## Как менять Supabase-схему
 
@@ -119,6 +126,7 @@ npm run build      # production-сборка (next build)
 - После изменения — регенерация типов.
 - Названия существующих полей и enum не менять без отдельного согласования.
 - Значения проектов/стадий заданы бизнесом дословно — не переименовывать.
+- Сверить [журнал миграций](database/migrations.md#сверка-журнала-16-декабря-2026) до применения.
 - Подробнее — [`database/schema.md`](database/schema.md).
 
 ## Безопасный рефакторинг
@@ -127,7 +135,7 @@ npm run build      # production-сборка (next build)
 - Переносить код **дословно**, отдельно от смысловых изменений.
 - Для перемещений использовать `git mv` (сохраняет историю).
 - После каждого этапа — `npm run typecheck`.
-- В конце — `lint` + `build`.
+- В конце — `npm test`, `npx tsc --noEmit`, `npm run lint` и `npm run build`.
 - Не менять публичный API компонентов и `usePortal()` без необходимости.
 - Перед удалением файла — grep всех использований по проекту.
 

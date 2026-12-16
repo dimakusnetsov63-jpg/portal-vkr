@@ -2,9 +2,9 @@
 
 Единая карточка объекта подбора (даркстор/магазин/склад/ПВЗ/ресторан/…) —
 потребность, статус набора, характеристики, контакты, комментарии, архив.
-Реальные данные Supabase (`public.addresses`). В отличие от «Потребности»,
-один объект = одна карточка, без матрицы по датам и без отдельных карточек
-по должностям — специализация здесь просто поле карточки.
+`public.addresses` хранит текущие карточки со специализацией.
+`address_demand_history` хранит снимки по датам. Один физический адрес
+может повторяться для разных специализаций и строк импорта.
 
 Общий контекст — [`../../../../../CLAUDE.md`](../../../../../CLAUDE.md) и
 [`docs/architecture/system.md`](../../../../../docs/architecture/system.md).
@@ -18,7 +18,7 @@
 | `AddressesDashboard.tsx` | 3 `StatCard`: Адресов с потребностью / Активных / Архивных |
 | `AddressesTable.tsx` | Таблица: sticky-колонка «Адрес», переключатель «Активен» и кнопка «Дублировать» в строке |
 | `AddAddressModal.tsx` | Модалка создания: обязательные проект/город/адрес + быстрые метро/район/тип/специализация; остальное — потом в карточке |
-| `ImportDemandModal.tsx` | Загрузка потребности из Excel: проект+файл → предпросмотр/dry-run → отчёт. Видна только при `can('settings')` (head/coordinator). Сама модалка не знает, какой парсер используется — это решает `importDemand.ts` по `project_import_configs` |
+| `ImportDemandModal.tsx` | Загрузка потребности из Excel: проект+файл → предпросмотр/dry-run → отчёт. Видна только при `canEdit("addresses") && canEdit("settings")`. Сама модалка не знает, какой парсер используется — это решает `importDemand.ts` по `project_import_configs` |
 | `AddressDrawer.tsx` | Карточка адреса (Drawer, не страница): служебная информация, секции Основное/Потребность и статус/Графики и оплата/Контакты/Комментарий и особенности/Документы-ссылки, архив/восстановление |
 | `addressFilters.ts` | Чистая `filterAddresses(rows, filters)` — поиск сразу по нескольким полям |
 | `addressMetrics.ts` | Чистая `addressDeficit`, `addressFillRate`, `calculateAddressMetrics` — ничего не хранится в БД |
@@ -40,21 +40,23 @@ AddressesSection
                   addAddress, saveAddress, archiveAddressRecord,
                   restoreAddressRecord, duplicateAddressRecord,
                   selectedAddressId, openAddressDrawer, listOptions
-  → filterAddresses(addresses, {...filters, showArchived})       — для таблицы
+  → splitFilteredAddresses(addresses, filters)
+      — вкладка определяется флагом showArchived
       — вкладка «Активные» = не в архиве И required_count > 0 (isOutOfWork)
       — вкладка «Архив»    = архивные + обнулённые импортом
-  → filterAddresses(addresses, {...filters, showArchived:false}) — в работе, для KPI
-  → filterAddresses(addresses, {...filters, showArchived:true})  — вне работы, для KPI
-  → calculateAddressMetrics(inWorkFiltered, outOfWorkFiltered)
+  → calculateAddressMetrics(inWorkForKpi, outOfWorkForKpi)
       — все показатели следуют фильтрам, но не вкладке «Активные/Архив»
-      — показатели потребности считаются по hasOpenDemand(required_count > 0):
-        обнулённые импортом карточки в дашборд не входят
+      — withDemand = неархивные с required_count > 0
+      — active = все неархивные, в том числе с нулём
+      — archived = только архивированные вручную
   → <AddressesDashboard> + <AddressesTable> + <AddAddressModal>
 ```
 
-Компонент не обращается к Supabase напрямую — только через `usePortal()`.
-CRUD выполняет `lib/supabase/addressesRepo.ts` (обычный `createClient()`),
-вызываемый из `PortalContext`. Типы — `lib/supabase/addresses.types.ts`,
+Чтение реестра идёт через `AddressReads` и `portal_address_read_snapshot`.
+Выбор даты Лавки меняет представление реестра. Дровер работает с текущей
+карточкой. В таблице по 50 строк, KPI вычисляются до разбиения.
+Запись выполняет `lib/supabase/addressesRepo.ts` через `PortalContext`.
+Типы в `lib/supabase/addresses.types.ts`
 выведены из `database.types.ts`, кроме `document_links` (в сгенерированном
 типе — `Json`, приложение переопределяет его до `{id, title, url, type}[]`).
 `object_type`/`status`/`schedule_type`/`shift_type`/`payment_type` в БД —
@@ -89,8 +91,7 @@ CRUD выполняет `lib/supabase/addressesRepo.ts` (обычный `createC
 - **Документы — только ссылки** (`document_links`, jsonb), без загрузки
   файлов: в проекте нет Supabase Storage.
 - Все вычисления (поиск/фильтры/сортировка/KPI) — на уже загруженных
-  данных; повторный запрос к серверу только после create/update/archive/
-  restore/duplicate.
+  данных. После записи требуется перечитать актуальный снимок.
 
 ## Безопасный порядок изменений
 
@@ -113,12 +114,9 @@ CRUD выполняет `lib/supabase/addressesRepo.ts` (обычный `createC
 
 `ImportDemandModal` подгружает `importDemand` **динамически** (`await
 import()` внутри обработчика кнопки), а не обычным импортом сверху файла.
-Это единственная в портале дорога к `exceljs`, а он вместе с `jszip` —
-921 КБ отдельным чанком. Статический импорт клал парсер xlsx в клиентский
-граф страницы `/`, то есть его качал каждый, кто просто открыл портал:
-модалка живёт в «Адресах», «Адреса» — в `PortalApp`, разделы там тоже
-импортируются статически. Проверяется так: чанк с `jszip` не должен
-упоминаться в `.next/server/app/page_client-reference-manifest.js`.
+Импорт адресов и экспорт ОКК загружают ExcelJS отдельно от начального
+экрана. При проверке размера бандла различать клиентский импорт и серверную
+сборку DOCX, где также используется JSZip.
 
 Модуль импорта — `src/lib/imports/` (отдельно от раздела, чистый TS без
 React/JSX): `types.ts` (единый формат `DemandImportRow`), `excel/readWorkbook.ts`
@@ -127,20 +125,19 @@ React/JSX): `types.ts` (единый формат `DemandImportRow`), `excel/rea
 `parser_lavka.ts` — **первый полноценный, специализированный парсер**
 (проект «Лавка», реальная выгрузка тикетов из Yandex Tracker — город/адрес
 из «Задачи», должность из «Теги», потребность по не-закрытым тикетам, дата
-из «Обновлено»), `parser_bk.ts`/`parser_gazprom.ts`/`parser_kuper.ts` —
+из формы, «Обновлено» участвует в разборе), `parser_bk.ts`/`parser_gazprom.ts`/`parser_kuper.ts` —
 тонкие обёртки над generic-парсером до получения их реальных образцов
 файлов, `parserRegistry.ts` — реестр по `parser_key`, не по проекту),
 `mapping/` (`normalizeCity`/`normalizePosition`), `validateRow.ts`,
-`addressPlan.ts` (чистая логика с тестами: агрегация строк файла в объекты
-по (проект, город, адрес, должность) и раскладка на «создать карточку» /
-«обновить required_count»), `importDemand.ts` (оркестратор: parse →
-validate → агрегация → dry-run → запись в `addresses` → история) и
-`revertImport.ts`.
+`addressPlan.ts` (план записи и предпросмотр), `importDemand.ts`
+(проверка и запись), `revertImport.ts` (попытка отмены).
 
-**Импорт наполняет этот раздел, а не «Потребность»:** один объект = одна
-карточка адреса с заполненным `required_count` (один открытый тикет = один
-требуемый человек, тикеты одного объекта складываются). Дата тикета в ключ
-не входит — у карточки адреса нет измерения по датам.
+Обычные строки распределяются по доступным карточкам одинакового ключа
+по очереди. Ветка `lavka_v1` для Яндекс Лавки нормализует варианты адреса
+через `lavka_aliases`, различает упоминания и уникальные ЛПД, затем
+вызывает `aggregateByObject`. Снимки содержат детализацию `lavka_items`.
+Порядок записи — журнал импорта, создание карточек, обновления, снимки.
+Единой транзакции нет. При сбое проверить каждый этап перед повтором.
 
 Кроме потребности импорт заполняет **условия работы**, если они есть в
 файле: `metro`, `schedule_type`, `shift_type`, чекбоксы `features`
@@ -163,10 +160,9 @@ generic-парсере, `.xls` не читается, откат не полны
 потребности — заменитель из-за структуры источника) —
 [`docs/requirements/addresses.md`](../../../../../docs/requirements/addresses.md#импорт-потребности-из-excel).
 
-UI: кнопка «Загрузить потребность» в тулбаре (`AddressesSection.tsx`,
-`can('settings')`), модалка `ImportDemandModal.tsx`, история и отмена
-последнего импорта — панель `ImportHistoryPanel.tsx` в разделе «Настройки»
-(видна только руководителю). После реального (не dry-run) импорта модалка
-вызывает `usePortal().refreshDemand()` — новые строки видны в разделе
-«Потребность» без перезагрузки страницы; все успехи/ошибки — через
-`pushToast`, как везде в портале.
+`ImportDemandModal.tsx` показывает подтверждение только для dry-run
+без ошибок. После записи вызывает `refreshAddresses()`. Расчётная
+потребность изменится при следующем чтении `staffing_demand_effective`.
+`ImportHistoryPanel.tsx` в настройках проверяет `canRevertImport`.
+[Ограничения отмены](../../../../../docs/requirements/addresses.md#известные-ограничения-импорта)
+сохраняются даже для импорта без обновлений.

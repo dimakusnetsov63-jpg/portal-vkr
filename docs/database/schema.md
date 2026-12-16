@@ -10,23 +10,13 @@
 
 ## Таблицы
 
-Подтверждены восемнадцать таблиц в схеме `public`: `candidates`,
-`candidate_list_options`, `staffing_demand`, `staffing_demand_rows`,
-`staffing_demand_history`, `addresses`, `rate_cards`, `rates`, пять таблиц
-раздела «Описание вакансии» (`vacancy_projects`, `vacancy_sections`,
-`vacancy_fields`, `vacancy_attachments`, `vacancy_history` — TASK-010, **не
-применены к боевой БД**, см. `migrations.md`), две таблицы импорта
-потребности из Excel (`project_import_configs`, `staffing_demand_imports` —
-**не применены к боевой БД**, см. `migrations.md`) и три таблицы встроенной
-авторизации — `portal_users`, `portal_sessions`, `portal_audit_log`.
+На 16 декабря 2026 в каталоге `public` подключённой БД 37 таблиц.
+Проверены метаданные, без чтения пользовательских записей.
+[Сопоставление миграций](migrations.md#сверка-журнала-16-декабря-2026)
+объясняет, какие объекты отсутствуют в локальной истории. Полная матрица
+действий по таблицам — в [policies.md](policies.md#состав-политик-по-таблицам).
 
-`addresses` (миграция `20260729130000_create_addresses.sql` + две последующие),
-`rate_cards`/`rates` (миграции `20260731100000`…`20260731100300`, см.
-[`migrations.md`](migrations.md)) и встроенная авторизация
-(`20260728120000_portal_auth.sql`) применены к боевой БД, `database.types.ts`
-регенерирован — все три отражены в нём.
-
-Схема `auth` Supabase **больше не используется**: с июля 2026 портал ведёт
+Учётными записями Supabase Auth портал не управляет: с июля 2026 портал ведёт
 пользователей сам (см. [ADR-004](../architecture/decisions/ADR-004-portal-auth.md)).
 
 ### `public.candidates`
@@ -102,7 +92,7 @@ trigram-индекс по `full_name` (`pg_trgm`) для поиска по ча�
 ### `public.staffing_demand`
 
 Плановая потребность в персонале по проекту/городу/должности/дню для раздела
-«Потребность». **Без soft-delete** (в отличие от остальных таблиц) —
+«Потребность». **Без soft-delete** —
 очистка ячейки в UI физически удаляет строку, значение обновляется обычным
 upsert.
 
@@ -114,34 +104,31 @@ upsert.
 | `position` | text | **not null** | Свободный текст, подсказки — `candidate_list_options` (`list_type = position`), тот же справочник, что и у `candidates.position` |
 | `demand_date` | date | **not null** | |
 | `planned_count` | integer | **not null** | `check (planned_count >= 0)`; отсутствие строки = «не задано» |
-| `address` | text | nullable | С `20260805110000_add_demand_import_support.sql`. Заполняется импортом из Excel (`src/lib/imports/`); `NULL` = потребность не привязана к конкретному адресу — весь ручной ввод и вся матрица «Потребность» до этой миграции именно такие. `NULL` ≠ `''` (пустая строка означала бы «адрес указан, но пуст») |
+| `address` | text | nullable | С `20260805110000_add_demand_import_support.sql`. Поле первой версии импорта. Текущий импорт пишет снимки в `address_demand_history`. `NULL` = потребность не привязана к конкретному адресу — весь ручной ввод и вся матрица «Потребность» до этой миграции именно такие. `NULL` ≠ `''` (пустая строка означала бы «адрес указан, но пуст») |
 | `source` | text | **not null** | `default 'manual'`; `check (source in ('manual', 'excel'))` — откуда взялась строка |
-| `import_id` | uuid | nullable | FK → `staffing_demand_imports.id` (`on delete set null`). Заполнено только для строк, созданных/обновлённых импортом — используется для отмены последнего импорта |
+| `import_id` | uuid | nullable | FK → `staffing_demand_imports.id` (`on delete set null`). Связь первой версии импорта. При ручном вводе остаётся `NULL` |
 | `created_at` | timestamptz | not null | `default now()` |
 | `updated_at` | timestamptz | not null | `default now()`, обновляется триггером |
 
-**Ограничение:** `unique (project, city, position, demand_date, address)`
-(обычный, не partial — см. примечание ниже; расширен полем `address` в
-`20260805110000_add_demand_import_support.sql`, до этого был
-`unique (project, city, position, demand_date)`; Postgres не считает `NULL`
-конфликтующим с `NULL` в unique-индексе, поэтому ручные строки — все с
-`address is null` — остались взаимно уникальными по прежнему ключу без
-миграции данных). **Индексы:** по `demand_date`, `project`, `city`,
-`import_id`. Отдельного индекса по `position`/`address` нет — сам уникальный
-констрейнт уже покрывает срезы `(project)`, `(project, city)` и
-`(project, city, position)`, дублирующий индекс был бы избыточен.
+**Ограничение:** `unique (project, city, position, demand_date, address)`.
+Миграция `20260805110000_add_demand_import_support.sql` добавила адрес
+к прежнему ключу из четырёх полей. Дополнительные индексы есть по
+`demand_date`, `project`, `city` и `import_id`.
 
-**Триггер:** `trg_staffing_demand_set_updated_at` — переиспользует
-`set_candidates_updated_at()` из миграции `candidates`.
+**Ограничение ручного ввода.** Обе операции `upsert` в `staffingDemandRepo.ts`
+передают все пять полей в `onConflict` и пишут `address = NULL`.
+В `staffing_demand_unique_key` действует обычное сравнение PostgreSQL,
+при котором два `NULL` не конфликтуют. Повторное сохранение может добавить
+ещё одну строку для той же ячейки. Очистка удаляет все подходящие строки
+с пустым адресом. Наличие дублей в данных при сверке не проверялось.
 
-**Почему без soft-delete:** запись потребности не несёт исторической/
-аудиторской ценности после снятия значения, поэтому очистка ячейки — обычный
-`DELETE`, а не `archived_at`. Это осознанное отличие от `candidates`/
-`candidate_list_options`. Также именно поэтому здесь используется **обычный**
-`unique`-констрейнт, а не partial unique index по `archived_at is null`:
-связка Supabase-JS `.upsert(...).onConflict(...)` с partial index может вести
-себя непредсказуемо через PostgREST, а с обычным индексом `onConflict:
-"project,city,demand_date"` работает предсказуемо.
+**Почему без soft-delete.** После очистки в матрице не должно оставаться
+значения. Триггер `trg_staffing_demand_history` сохраняет историю, в том числе
+при физическом удалении. `trg_staffing_demand_set_updated_at` обновляет время
+правки через `set_candidates_updated_at()`, а `demand_change_stamp` отмечает
+изменение по проекту. Для `upsert` через PostgREST оставлено обычное
+ограничение уникальности. Частичный индекс по `archived_at is null` требовал бы
+учитывать предикат при разрешении конфликта.
 
 **Эффективное чтение — не прямой `SELECT` из этой таблицы.** С миграции
 `20260807100300_address_demand_history.sql` раздел «Потребность» читает не
@@ -166,7 +153,7 @@ position, date) есть импортированная история, и об�
 | Поле | Тип | Null | Примечание |
 |------|-----|------|-----------|
 | `id` | uuid | not null | PK, `gen_random_uuid()` |
-| `project` | text | **not null** | Свободный текст, без FK и без обязательной связи со списком `candidate_list_options` — эта таблица независимый от других хранит статус/комментарий по паре «проект+город», её `project` не обязан совпадать буквально ни с чем (в отличие от `staffing_demand.project`, который с `20260731120000_unify_project_free_text.sql` берёт значения из общего списка) |
+| `project` | text | **not null** | Свободный текст, без FK и без обязательной связи со списком `candidate_list_options` — эта таблица независимо от других хранит статус/комментарий по тройке «проект+город+должность», её `project` не обязан совпадать буквально ни с чем (в отличие от `staffing_demand.project`, который с `20260731120000_unify_project_free_text.sql` берёт значения из общего списка) |
 | `city` | text | **not null** | Свободный текст, без FK |
 | `position` | text | **not null** | Свободный текст, без FK — определяет, к какой должности внутри города относится статус/комментарий |
 | `status` | text | **not null** | `default 'active'`; `check (status in ('active','paused','closed'))` |
@@ -186,8 +173,8 @@ position, date) есть импортированная история, и об�
 ### `public.project_import_configs`
 
 Какой парсер и какой маппинг колонок Excel использовать для проекта при
-импорте потребности (`src/lib/imports/parsers/`). Смена формата файла
-проекта — новая строка/новый `parser_key` здесь, без изменения кода.
+импорте потребности (`src/lib/imports/parsers/`). Для уже поддержанного формата
+достаточно конфигурации. Новому парсеру нужна регистрация в коде.
 Добавлена в `20260805110000_add_demand_import_support.sql`.
 
 | Поле | Тип | Null | Примечание |
@@ -232,21 +219,18 @@ position, date) есть импортированная история, и об�
 | `error_log` | jsonb | not null | `default '[]'`; массив `{rowNumber, reason}` |
 | `warnings` | jsonb | not null | `default '[]'`; массив строк |
 
-**Индексы:** по `created_at desc`, по `(project, created_at desc)`. Доступ
-(`SELECT`/`INSERT`/`UPDATE`) — только head/coordinator (`portal_can('addresses')
-and portal_can('settings')`), как у записи «Описания вакансии».
+**Индексы:** по `created_at desc`, по `(project, created_at desc)`. Для чтения требуются просмотр адресов и настроек, для записи — редактирование
+обоих разделов. Применяется `portal_has_project`.
 
-**Откат импорта:** удаляет из `addresses` карточки с этим `import_id` и
-проставляет `status = 'reverted'` (`src/lib/imports/revertImport.ts`).
-Безопасен без потери данных только для импортов, не менявших существующие
-карточки (`updated_rows = 0` и `zeroed_rows = 0`) — прежнее значение
-`required_count` нигде не хранится. См. известные ограничения в
-`docs/requirements/addresses.md`.
+**Отмена импорта.** `revertImport.ts` последовательно удаляет снимки,
+пытается удалить созданные карточки и ставит `reverted`. Возможен частичный
+результат. У адресов нет прямой DELETE-политики. Прежнее значение
+`required_count` не сохраняется. [Ограничения](../requirements/addresses.md#известные-ограничения-импорта).
 
 **Почему `status` через `CHECK`, а не enum:** список статусов проще
 расширить (добавить значение) без миграции типа `ALTER TYPE ... ADD
 VALUE` — просто пересоздать/дополнить `CHECK`. Сужение до конкретных
-трёх строковых значений на уровне TypeScript делает приложение
+строковых значений на уровне TypeScript делает приложение
 (`demandRowMeta.ts`), а не сгенерированные типы (там `status: string`).
 
 **Не удаляется физически** — как и `candidate_list_options`, без
@@ -284,41 +268,33 @@ delete-политики: очистка комментария — это `UPDAT
 по второй колонке без равенства/диапазона по первой; `(import_id)` — для
 отмены импорта.
 
-**Политика хранения:** append-only журнал, хранится бессрочно —
-автоматического удаления/архивирования эта задача не делает. Физическое
-удаление строки происходит только каскадом при удалении самого адреса
-(`on delete cascade`), что сегодня случается лишь при откате импорта,
-создавшего этот адрес (`revertImport.ts`). Архивирование карточки
-(`archived_at`) историю не трогает — журнал переживает архивацию адреса.
+**Политика хранения.** Автоматического удаления или архивирования снимков
+нет. Повторный импорт за дату обновляет снимок. Удаление возможно при отмене
+по `import_id` и каскадно при физическом удалении адреса. Переключение
+`archived_at` на карточке снимки не удаляет.
+
 Партиционирование/перенос старых снимков в архив, если потребуется в
 будущем, не изменит ни функцию `staffing_demand_effective()`, ни её
 индексы — она и так читает только диапазон `demand_date`, ей неважно, в
 одной таблице лежат старые строки или в отдельной партиции.
 
-**Оговорка к «только при откате импорта, создавшего этот адрес»:**
+**Риск при последующих импортах.**
 `canRevertImport` (`src/lib/imports/revertImport.ts`) проверяет только
 сам отменяемый импорт (`updated_rows = 0 and zeroed_rows = 0`), а не то,
 трогал ли карточку, которую он создал, какой-то другой, более поздний
-импорт. Если это произошло, откат старого импорта всё равно удалит
+импорт. Если это произошло, успешное физическое удаление при откате затронет
 карточку целиком — и каскадом унесёт **всю** её историю по всем датам, а
 не только снимок, записанный самим отменяемым импортом. Известный,
 непроверенный автоматически риск, см.
 [`../requirements/addresses.md`](../requirements/addresses.md) (раздел
 «Откат импорта — не полноценный undo»).
 
-**RLS:** `select` — та же аудитория, что у `staffing_demand`
-(`portal_can('demand') and portal_has_project(project)`), **не**
-`addresses`-аудитория — иначе менеджер (есть `demand`, нет `settings`) не
-увидел бы вычисленные ячейки «Потребности» через `staffing_demand_effective()`
-вовсе. `insert`/`update`/`delete` —
-`portal_can('addresses') and portal_can('settings') and portal_has_project(project)`,
-пишет только `importDemand.ts`/`revertImport.ts`. Прецедент для
-`portal_has_project` на запись — не `staffing_demand_imports` (она заведена
-до H-6 и project не проверяет вовсе), а `addresses`: та же колонка
-`project`, тот же пайплайн импорта, и H-6 её уже проектно-ограничил на
-`insert`/`update`. Без этой проверки координатор, ограниченный проектом A,
-мог бы вставить или удалить снимок истории проекта B, хотя сами карточки
-`addresses` этого проекта ему уже недоступны.
+`lavka_items` (jsonb) хранит упоминания ЛПД, район, зону, график, метро,
+имя файла и номер строки. Для одного ЛПД возможны несколько упоминаний.
+
+**RLS.** Чтение требует просмотра `demand`, проекта и видимости адреса.
+Для записи проверяются редактирование `addresses` и `settings` и проект.
+См. [политики](policies.md).
 
 #### Функция `public.staffing_demand_effective(p_from date, p_to date)`
 
@@ -403,6 +379,8 @@ city + position + свежие сверху).
 
 ### `public.addresses`
 
+Ключ сопоставления при импорте не является уникальным ограничением БД.
+
 Объекты подбора («Адреса»): один объект (даркстор/магазин/склад/ПВЗ/
 ресторан/…) = одна карточка — в отличие от `staffing_demand`, без матрицы по
 датам. Soft-delete через `archived_at`, как `candidates`; в UI представлен
@@ -431,6 +409,7 @@ city + position + свежие сверху).
 | `coordinator_phone` / `coordinator_telegram` | text | nullable | |
 | `site_manager_name` / `site_manager_phone` | text | nullable | Свободный текст — сознательно **не** тот же справочник, что `candidates.manager` (это другая роль: руководитель физического объекта, а не рекрутинговый менеджер) |
 | `coordinator_comment` | text | nullable | `check (char_length <= 4000)` |
+| `lavka_aliases` | text[] | **not null** | `default '{}'`, варианты написания адреса для Яндекс Лавки |
 | `features` | text[] | **not null** | `default '{}'`; слаги чекбоксов «Особенности объекта», подписи только в `addressOptions.ts` |
 | `document_links` | jsonb | **not null** | `default '[]'`; массив `{id, title, url, type}` — **только внешние ссылки**, в проекте нет Supabase Storage (см. `requirements/addresses.md`). `check (addresses_document_links_valid(document_links))` — форма массива и `url` только `http`/`https` (находка H-3, миграция `20260803120000`) |
 | `archived_at` | timestamptz | nullable | NULL = активен; заполнено = архивирован (soft delete) |
@@ -499,6 +478,10 @@ city + position + свежие сверху).
 
 ### `public.rates`
 
+К тарифу добавлены `shifts_per_week numeric`, `shifts_per_month integer` и
+`bonus_per_month numeric`. Первые два поля независимо заменяют оценку по
+графику, третье учитывается в [доходе за месяц](../requirements/rates.md).
+
 Строка тарифа раздела «Ставки»: должность внутри блока `public.rate_cards`.
 Связь — настоящий внешний ключ с каскадом (`rate_card_id ... on delete
 cascade`), а не естественный ключ без FK, как у `staffing_demand_rows`:
@@ -545,7 +528,7 @@ cascade`), а не естественный ключ без FK, как у `staff
 
 ### `public.vacancy_projects`, `vacancy_sections`, `vacancy_fields`, `vacancy_attachments`, `vacancy_history`
 
-**TASK-010, не применены к боевой БД** — написаны, не выкатывались, см.
+**TASK-010, применение подтверждено 11 августа 2026**, см.
 `migrations.md`. Корень раздела «Описание вакансии» вместе с четырьмя
 дочерними таблицами — полная замена статического `src/lib/portal/vacancyData.ts`
 (удалён) реальными, редактируемыми данными.
@@ -631,7 +614,7 @@ Supabase Storage в проекте нет):
 payload)` — одна транзакция на insert/update/delete всех
 разделов/полей/вложений сразу, с проверкой `version` (оптимистическая
 блокировка: конфликт, если кто-то другой уже сохранил вакансию раньше) и
-прав (`portal_can('vacancies') and portal_can('settings')`) внутри самой
+прав (`portal_can_edit_section('vacancies')`) внутри самой
 функции. `public.portal_duplicate_vacancy_project(project_id)` копирует
 дерево целиком тем же способом. `public.search_vacancy_projects(query)` —
 substring-поиск id вакансий по названию проекта/раздела/подписи или
@@ -646,10 +629,11 @@ substring-поиск id вакансий по названию проекта/р
 **`quality_checklists`:** `title`, `kind` (text + CHECK: `call`/`refusal`),
 `project` (nullable — NULL означает общий шаблон вида, применяемый когда у
 проекта нет своего), `version`, `archived_at`, снимок аудита
-`created_by*`/`updated_by*`. Два частичных уникальных индекса: один
-действующий шаблон на пару (вид, проект) и один общий на вид — обычное
-`unique` пропустило бы два общих шаблона, потому что NULL не конфликтует с
-NULL.
+`created_by*`/`updated_by*`. Частичные уникальные индексы активных шаблонов
+учитывают `department`, `kind`, `template_variant` и, у проектных шаблонов,
+`project`. `source_spec` (jsonb) описывает исходную шкалу. У пункта есть
+`source_rule`. Общий шаблон прослушек не подставляется в тайную проверку
+другого проекта.
 
 **`quality_checklist_groups`:** `title`, `sort_order`, `counts_in_total`
 (false у блока «Возражения» — воспроизводит формулу исходного Excel, где
@@ -674,7 +658,11 @@ NULL.
 | `checklist_id` | uuid | **not null** | FK на шаблон, `on delete restrict` — история не уносится вместе с шаблоном |
 | `checklist_version` | integer | **not null** | Версия шаблона на момент заполнения; при правке проверки не переписывается |
 | `kind` | text | **not null** | CHECK `call`/`refusal` |
-| `crm_lead_id` | bigint | **not null** | Номер лида. **Не уникален**: повторная проверка законна, интерфейс лишь предупреждает |
+| `department` | text | — | Направление проверки. Связано с реестром сотрудников и шаблоном |
+| `review_number` | text | nullable | Номер проверки у менеджеров и координаторов |
+| `manager_details` | jsonb | — | Данные тайной проверки и метрики первоисточника |
+| `quality_employee_id` | uuid | — | Составной FK с `department` на `quality_employees` |
+| `crm_lead_id` | bigint | nullable | Номер лида. **Не уникален**: повторная проверка законна, интерфейс лишь предупреждает |
 | `project` | text | **not null** | Свободный текст, справочник `candidate_list_options` (`list_type = project`) |
 | `employee_name` | text | **not null** | Проверяемый сотрудник. Текст, а не FK: учётки в портале у большинства сотрудников КЦ нет |
 | `employee_user_id` | uuid | nullable | Необязательная привязка к `portal_users` |
@@ -713,6 +701,68 @@ NULL.
 на тысячи строк — пересобирать проценты на каждый запрос. Считает их
 `portal_save_quality_review`, см. [ADR-006](../architecture/decisions/ADR-006-quality-score.md).
 
+#### Тайные проверки ОРП
+
+`quality_reviews.review_number` может заменять CRM-лид у координаторов и менеджеров. `manager_details` сохраняет общие поля тайной проверки обоих отделов; `group_scores` — нормализованные проценты, `manager_details.metrics` — диагностические показатели оригинала. `source_rule` в ответах является снимком критерия и его баллов.
+
+### `public.quality_employees`
+
+Реестр проверяемых сотрудников. `id`, `department`, `full_name`, `name_key`.
+Связь проверки по паре `quality_employee_id, department` не позволяет
+подставить сотрудника чужого направления. Учётка портала остаётся отдельной.
+
+### `public.knowledge_materials`
+
+`id` (uuid), `title`, `category`, `project`, `body`, `source_url`, `source_note`,
+`archived`, `created_at` и `updated_at`. `project_option_id` ссылается на
+`candidate_list_options.id` с `on delete set null`. `knowledge_catalog` отдаёт
+метаданные отдельно от тела. `body` — текст, включая сериализованные разделы
+TipTap. Корзина отличается от архива служебным префиксом `source_note`.
+
+### `public.staff_directory` и `public.staff_schedule_months`
+
+`staff_directory` хранит `employee_key`, `full_name`, `telegram`, `phone`,
+`email`, `projects text[]` и `updated_at`. Вторая таблица имеет PK `month date`.
+`roster` и `operations_roster` — отдельные составы в JSONB. `source_metrics`
+и `source_url` описывают источник. `recruiter_quota`, `manager_quota` и
+`reserve` задают нормы. Обновление сверяет `updated_at`.
+
+### `public.project_contracts`
+
+`id uuid` — PK повторного запроса. `project`, `template_label`, `party_name`,
+`signed_on date` и `created_at` используются в реестре. `created_by` ссылается
+на `portal_users.id`. `document_base64` — готовый DOCX в текстовом виде,
+от 1 до 4 194 304 символов после кодирования. Удаление физическое.
+
+### `public.demand_map_reports` и `public.project_demand_updates`
+
+Первая хранит `report_id`, `project` и `gzip_base64` для сохранённых отчётов.
+Интерактивная карта работает по снимкам адресов. Во второй PK — `project`,
+`updated_at` — отметка изменения, `estimated` — признак оценки.
+`portal_demand_updates()` выдаёт отметки независимо от фильтра дат.
+
+### `public.visibility_groups`, `public.visibility_group_members` и `public.visibility_rules`
+
+`visibility_groups` хранит `code`, `label` и `created_at`. Членство задаётся
+парой `group_code, user_id` (PK, внешние ключи на группу и пользователя).
+Правило содержит `id`, `project`, `city`, `address_id`, `group_code`, `visible`
+и `created_at`. Уникальность — проект, город, адрес (для NULL в индексе
+подставлен нулевой UUID) и группа. NULL задаёт городской уровень.
+Сохранение областей — `save_matrix_scopes`. [Приоритеты](policies.md).
+
+### `public.marketing_workbook_rows`
+
+`id bigint` — PK. Уникальна тройка `source, sheet, row_number`. `label` и
+`row_kind` описывают строку. `values` и `formulas` — объекты JSONB с ключами
+по номеру колонки. Клиент фильтрует лист по `sheet` без отдельного выбора
+`source`. [Правила расчёта](../requirements/marketing.md).
+
+### `public.portal_login_attempts`
+
+`id`, `ip_hash`, `login_hash`, `succeeded` и `created_at` используются для
+ограничения частоты входа. Очистка — `portal_purge_login_attempts()`.
+Журнал действий пользователей хранится отдельно.
+
 ### `public.portal_users`
 
 Учётные записи портала. Создаются только через интерфейс («Настройки →
@@ -724,9 +774,9 @@ NULL.
 | `full_name` | text | **not null** | `check` длины 2–120 после `btrim` |
 | `login` | text | **not null** | Уникален. `check (login ~ '^[a-z0-9._+-]{1,64}(@[a-z0-9-]+(\.[a-z0-9-]+)+)?$' and char_length(login) between 3 and 100)` — короткое имя либо адрес рабочей почты; хранится только в нижнем регистре, поэтому уникального индекса по самому полю достаточно |
 | `password_hash` | text | **not null** | bcrypt (`pgcrypto`: `crypt`/`gen_salt('bf', 10)`). Открытый пароль не хранится и не возвращается ни одной функцией |
-| `role` | enum `portal_user_role` | **not null** | head / coordinator / manager / recruiter / okk / marketolog (последние две с `20260821110000`) |
-| `projects` | text[] | **not null** | Значения проектов как текст, без FK. `check (cardinality(projects) > 0)` |
-| `all_projects` | boolean | **not null** | `default false`. `true` = доступны все проекты, включая будущие; `projects` при этом игнорируется. Миграция `20260811100100`, **не применена** |
+| `role` | enum `portal_user_role` | **not null** | Одна из 11 ролей, см. enum ниже |
+| `projects` | text[] | **not null** | Значения проектов как текст, без FK. `check (all_projects or cardinality(projects) > 0)` |
+| `all_projects` | boolean | **not null** | `default false`. `true` = доступны все проекты, включая будущие; `projects` при этом игнорируется. Миграция `20260811100100` |
 | `is_active` | boolean | not null | `default true`; `false` = вход запрещён |
 | `created_at` | timestamptz | not null | `default now()` |
 | `updated_at` | timestamptz | not null | `default now()`, триггер `set_candidates_updated_at()` |
@@ -739,37 +789,33 @@ NULL.
 независимо от учёток, из Настроек, без миграции; привязка через FK
 потребовала бы отдельной таблицы проектов, которой нет.
 
-С H-6 (миграция `20260803140000_project_scoped_rls_policies.sql`) это поле
-**фильтрует доступ к данным** через `portal_has_project()` — но только для
-ролей `coordinator`/`manager`/`recruiter`. Для роли **`head` поле остаётся
-информационным**: `portal_has_project()` для неё всегда возвращает `true`
-независимо от содержимого `projects` (сознательное архитектурное решение —
-см. `docs/ROLLOUT-project-access.md`). При заведении первого сотрудника
-не-`head` роли важно назначить ей правильные проекты сразу — иначе она
-увидит ноль данных ни в одном проектном разделе.
+С H-6 (`20260803140000_project_scoped_rls_policies.sql`) список проектов
+участвует в фильтрации данных. Сейчас `portal_has_project(p_project)` проверяет
+активность сотрудника и пропускает `head` по любому проекту. Для остальных
+ролей, включая `admin`, нужен `all_projects` или точное совпадение с одним
+из элементов `projects`. Отдельно проверяются права на раздел.
 
-С фазы A новой модели доступа (`20260811100100`, **не применена**) у поля
+С фазы A новой модели доступа (`20260811100100`) у поля
 появился спутник `all_projects`. Он не заменяет `projects`, а даёт третий
 вариант ответа на «какие проекты видны»: перечисленные, все, или все — потому
 что роль `head`. Без него чекбокс «Все проекты» пришлось бы имитировать
 перечислением всех проектов руками, дописывая каждый новый.
 
-> Открытый вопрос фазы D/E: `check (cardinality(projects) > 0)` действует и
-> при `all_projects = true`, то есть такой учётке всё равно нужен хотя бы
-> один проект в массиве. Ограничение сознательно не тронуто в фазе A.
+При `all_projects = true` ограничение допускает пустой массив.
+Первичная форма создания пользователя по-прежнему требует проект.
 
 ### `public.portal_section_permissions`
 
 Матрица прав «роль → раздел → `visible`/`can_view`/`can_edit`». Источник
 истины для доступа к разделам с фазы A новой модели (миграция
-`20260811100000`, **не применена**). До неё матрица была продублирована
+`20260811100000`). До неё матрица была продублирована
 руками в `portal_role_sections()` и `src/lib/auth/roles.ts`.
 
 | Поле | Тип | Null | Примечание |
 |------|-----|------|-----------|
 | `id` | uuid | not null | PK, `gen_random_uuid()` |
 | `role` | enum `portal_user_role` | **not null** | Право выдаётся роли, не пользователю |
-| `section` | text | **not null** | `check (section = any (portal_section_order()))` — 10 разделов + `users` |
+| `section` | text | **not null** | `check (section = any (portal_section_order()))` — 14 разделов + `users` |
 | `project` | text | nullable | `NULL` = правило для всех проектов роли. Ненулевое — задел под project-specific overrides, **в первой версии не используется** |
 | `visible` | boolean | **not null** | `default false`. Показывать пункт в меню. **Только UX, не механизм безопасности** |
 | `can_view` | boolean | **not null** | `default false`. Открыть раздел и читать данные (`select` в политиках) |
@@ -802,23 +848,16 @@ unique (role, section, project) where project is not null
 
 **Доступ к самой таблице:** RLS включён, **политик нет, гранты отозваны** —
 та же модель, что у `portal_users`/`portal_sessions`/`portal_audit_log`.
-Напрямую через PostgREST матрицу не прочитать и не изменить; чтение и
-редактирование появятся отдельными `SECURITY DEFINER`-функциями в фазе D.
-Пользователь не может выдать себе право ни при каком стечении обстоятельств.
+Административные RPC `portal_admin_list_section_permissions` и
+`portal_admin_set_section_permission` читают и меняют настройки.
+`portal_role_permissions` передаёт действующие права через `portal_user_json`.
 
-**Baseline:** 44 строки (4 роли × 11 прав), воспроизводящие прежнюю матрицу
-один в один. Единственная неочевидная ячейка — `vacancies` у `manager` и
-`recruiter`: `can_view = true`, `can_edit = false`, потому что запись в
-`vacancy_*` и сегодня требует `vacancies` **и** `settings`. Сверка
-автоматизирована в `src/lib/auth/sectionPermissionsSeed.test.ts`.
-
-С тех пор матрица выросла до **72 строк (6 ролей × 12 прав)**: раздел
-«Контроль качества» добавил по строке каждой роли (`20260818100500`), роли
-`okk` и `marketolog` — по 12 строк каждая (`20260821110100`). У новых ролей
-все три флага выключены во всех разделах: их права руководитель назначает
-сам в «Настройки → Доступы», а строки заведены потому, что
-`portal_admin_set_section_permission` умеет только обновлять готовую строку
-(иначе включить роли хоть что-то из интерфейса было бы нельзя).
+Изначально матрица содержала 44 строки (4 роли × 11 прав). В августе
+после добавления ОКК и маркетолога было 72 (6 × 12). В декабре определены
+11 ролей и 15 возможных ключей, включая `users`. Это размерность матрицы,
+фактическое число заполненных строк и значения прав не проверялись.
+`portal_admin_set_section_permission` обновляет существующую запись.
+Для новой роли и раздела требуется начальное заполнение.
 
 ### `public.portal_sessions`
 
@@ -858,8 +897,8 @@ unique (role, section, project) where project is not null
 | `created_at` | timestamptz | not null | `default now()` |
 
 **Индексы:** `(created_at desc)`, `(target_id, created_at desc)`,
-частичный `(created_at desc) where action = 'login_failed'` — по нему
-считается лимит попыток входа.
+частичный `(created_at desc) where action = 'login_failed'` — прежний механизм.
+Текущий лимит использует `portal_login_attempts`.
 
 **Почему логины дублируются текстом:** запись должна оставаться читаемой
 после переименования или обнуления связанной учётки. Это тот же приём, что и
@@ -872,8 +911,8 @@ unique (role, section, project) where project is not null
 | `candidate_stage` | Прибыл на проект, Отработал 1 смену, Отработал 10 смен, Завершил вахту, Уволился (5) — 5-е значение с `20260808100000_add_stage_terminated.sql` |
 | `candidate_list_type` | recruiter, manager, coordinator, city, position, project, legal_entity, vacancy_category, termination_reason, return_reason, qc_objection, qc_violation (12) — два последних с `20260818100000_quality_list_types.sql` (TASK-013), до них `termination_reason`/`return_reason` с `20260808100100_add_termination_list_types.sql` |
 | `staffing_demand_history_action` | insert, update, delete (3) |
-| `portal_user_role` | head, coordinator, manager, recruiter, okk, marketolog (6) — две последние с `20260821110000_portal_roles_okk_marketolog.sql` |
-| `portal_audit_action` | user_created, user_updated, user_role_changed, user_password_changed, user_activated, user_deactivated, login_success, login_failed, logout, section_permission_changed, user_projects_changed (с `20260813100000`), quality_review_created, quality_review_updated (с `20260820110000`) — 13 |
+| `portal_user_role` | head, coordinator, manager, recruiter, okk, marketolog, admin, head_cc, head_or, lead_recruiter, lead_manager (11) |
+| `portal_audit_action` | user_created, user_updated, user_role_changed, user_password_changed, user_activated, user_deactivated, login_success, login_failed, logout, section_permission_changed, user_projects_changed, quality_review_created, quality_review_updated, quality_review_archived, quality_review_restored (15) |
 
 Роли хранятся латинскими слагами; русские подписи («Руководитель»,
 «Координатор», «Менеджер», «Рекрутер», «ОКК», «Маркетолог») живут в
@@ -907,8 +946,7 @@ unique (role, section, project) where project is not null
 - **Справочники не удаляются физически** — деактивируются через
   `is_active = false`. `DELETE`-политика была намеренно удалена в последней
   миграции; функции hard-delete в репозитории нет.
-- **Потребность (`staffing_demand`) удаляется физически** — это единственное
-  исключение из общего правила soft-delete, см. раздел таблицы выше.
+- **Потребность (`staffing_demand`) удаляется физически** — очистка удаляет ручную строку.
 - **Адреса (`addresses`) не удаляются физически** — soft-delete через
   `archived_at`, как `candidates`.
 - **Ставки (`rate_cards`/`rates`) удаляются физически** — как
@@ -924,10 +962,10 @@ unique (role, section, project) where project is not null
 - **История (`staffing_demand_history`) только пишется** — `insert`
   через `SECURITY DEFINER`-триггеры, ни `update`, ни `delete` для
   `authenticated` не разрешены; строки неизменны после записи.
-- **Журнал по адресам (`address_demand_history`) хранится бессрочно** —
-  append-only, не архивируется этой задачей; удаляется только каскадом
-  при физическом удалении самого адреса (откат импорта), архивация
-  карточки его не трогает. См. описание таблицы выше.
+- Снимки `address_demand_history` можно обновить повторным импортом за
+  дату. Отмена удаляет снимки по импорту. При физическом удалении адреса
+  срабатывает каскад. Архивация карточки сама по себе историю не удаляет.
+
 - `updated_at` в `candidates`, `staffing_demand` и `staffing_demand_rows`
   поддерживается триггером автоматически.
 
@@ -944,8 +982,8 @@ unique (role, section, project) where project is not null
   `.rpc("staffing_demand_effective", { p_from, p_to })`, а не
   `.from("staffing_demand")` (см. функцию в описании таблицы выше);
   `upsertStaffingDemandCell`, `deleteStaffingDemandCell`,
-  `bulkUpsertStaffingDemand` — пишут прямо в `staffing_demand`, без
-  изменений (upsert по `onConflict: "project,city,position,demand_date"`).
+  `bulkUpsertStaffingDemand` — пишут прямо в `staffing_demand`. При upsert
+  ключ `onConflict` включает `project,city,position,demand_date,address`.
 - [`addressDemandHistoryRepo.ts`](../../src/lib/supabase/addressDemandHistoryRepo.ts):
   `upsertAddressDemandHistory(rows)` (upsert по
   `onConflict: "address_id,demand_date"` — идемпотентный повторный импорт
@@ -962,22 +1000,23 @@ unique (role, section, project) where project is not null
 - [`portalUsersRepo.ts`](../../src/lib/supabase/portalUsersRepo.ts):
   `listPortalUsers`, `isPortalLoginAvailable`, `createPortalUser`,
   `updatePortalUser`, `setPortalUserActive`, `setPortalUserPassword`,
+  `setPortalUserProjects`, `listSectionPermissions`, `setSectionPermission`,
   `listPortalAudit`. Работает не с таблицей, а с `portal_admin_*`
   функциями — сами таблицы закрыты RLS полностью. Функции удаления нет
   намеренно.
 - [`addressesRepo.ts`](../../src/lib/supabase/addressesRepo.ts):
-  `listAddresses`, `createAddress`, `updateAddress`, `archiveAddress`,
+  `listActiveAddressesForProject` для импорта, `createAddress`, `updateAddress`, `archiveAddress`,
   `restoreAddress` (обёртка над `updateAddress` с `archived_at`, как
   `candidatesRepo`). Дублирование адреса — не отдельная функция репозитория,
-  а логика в `PortalContext.duplicateAddressRecord`.
+  а логика в `PortalContext.duplicateAddressRecord`. Чтение реестра идёт
+  через `AddressReads` и `portal_address_read_snapshot`.
 - [`ratesRepo.ts`](../../src/lib/supabase/ratesRepo.ts): `listRateCards`,
   `listRates`, `findOrCreateRateCard` (race-safe `upsert` с
   `ignoreDuplicates` по `unique (project, city, legal_entity)`, затем
   чтение по естественному ключу), `updateRateCard`, `deleteRateCard`,
-  `createRate`, `updateRate`, `deleteRate`. Единственный репозиторий, где
-  есть настоящая функция удаления (не soft-delete-обёртка).
+  `createRate`, `updateRate`, `deleteRate`. Удаление ставки и карточки физическое.
 - [`vacancyProjectsRepo.ts`](../../src/lib/supabase/vacancyProjectsRepo.ts)
-  (TASK-010, не применена миграция — см. `migrations.md`): `listVacancyProjects`,
+  (TASK-010): `listVacancyProjects`,
   `getVacancyProjectTree`, `createVacancyProject` (проект + системный раздел
   «Общая информация» с полями-затравками), `archiveVacancyProject`/
   `restoreVacancyProject` (прямой `update`, без RPC — дерево не трогает),
@@ -1021,10 +1060,7 @@ unique (role, section, project) where project is not null
 
 [`vacancyProjects.types.ts`](../../src/lib/supabase/vacancyProjects.types.ts) —
 выведен из `Database`, как остальные (кроме `field_type`/`type` — text+CHECK,
-сужены до литеральных union на уровне приложения). **Миграции TASK-010 не
-применены и `database.types.ts` не регенерирован** — до этого момента типы
-в файле не проверяются компилятором (см. комментарий в начале файла); это
-ожидаемо, не баг, зафиксировано в `docs/tasks/TASK-010-vacancy-projects.md`.
+сужены до литеральных union на уровне приложения). Актуальность остальных таблиц проверяется отдельно, см. раздел о генерации типов ниже.
 
 ## Переменные окружения
 
@@ -1032,13 +1068,11 @@ unique (role, section, project) where project is not null
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_JWT_SECRET` — **серверная**, без префикса `NEXT_PUBLIC_`. Секрет
-  подписи JWT проекта (Dashboard → Project Settings → API → JWT Settings).
-  Им портал подписывает короткоживущие токены доступа к данным, см.
-  [`ADR-004`](../architecture/decisions/ADR-004-portal-auth.md)
+- `SUPABASE_JWT_PRIVATE_JWK` — серверный приватный JWK с `kid` для ES256.
+  [Хранение и настройка](../DEVELOPMENT.md).
 
 Читаются только через статический `process.env.X` в
-[`env.ts`](../../src/lib/supabase/env.ts) (динамический `process.env[name]` не
+[клиентском](../../src/lib/supabase/env.ts) и [серверном](../../src/lib/auth/env.ts) модулях (динамический `process.env[name]` не
 инлайнится Turbopack в клиентский бандл). Реальные значения в документацию не
 записываются. На Vercel эти же переменные заданы в настройках проекта.
 
@@ -1062,6 +1096,9 @@ TASK-010 перевёл раздел на реальные данные Supabase
 разовый источник переноса (`scripts/import-vacancy-data.mjs`), не
 постоянный генератор.
 
-### Тайные проверки ОРП
-
-`quality_reviews.review_number` может заменять CRM-лид у координаторов и менеджеров. `manager_details` сохраняет общие поля тайной проверки обоих отделов; `group_scores` — нормализованные проценты, `manager_details.metrics` — диагностические показатели оригинала. `source_rule` в ответах является снимком критерия и его баллов.
+**Граница сгенерированных типов на `dcca0f4`.** `database.types.ts`
+отстаёт от схемы. Для договоров используется отдельный `lib/contracts/database.ts`,
+в ряде клиентов — локальные типы и приведения. В частности, проверьте
+`quality_employees`, таблицы видимости, `project_demand_updates`,
+`marketing_workbook_rows` и `operations_roster` при следующей регенерации.
+Успех `tsc` сам по себе не подтверждает соответствие схемы.

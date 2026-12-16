@@ -26,9 +26,9 @@
 
 - **Next.js 16** (App Router, Turbopack) + **React 19** + **TypeScript** (strict)
 - **Supabase** — Postgres, API, RLS. Авторизация своя (`portal_users`),
-  Supabase Auth не используется; из бэкенда — только три маршрута `/api/auth/*`
+  Supabase Auth не используется. Серверные маршруты `/api/auth/*` и `/api/contracts`
 - **CSS Modules** для компонентов портала; **Tailwind 4** только в app-оболочке
-- **Vitest** — тесты чистой логики
+- **Vitest** — логика, репозитории, отдельный прогон RLS
 - **Vercel** — хостинг, автодеплой при пуше в `main`
 
 ## Карта документации
@@ -42,12 +42,15 @@
 | [`demand.md`](requirements/demand.md) | Потребность: правила матрицы, справочники, ограничения |
 | [`addresses.md`](requirements/addresses.md) | Адреса: карточка объекта, KPI, вычисляемые показатели, ограничения |
 | [`candidates.md`](requirements/candidates.md) | Кандидаты: модель, стадии, правила метрик |
-| [`vacancies.md`](requirements/vacancies.md) | Описание вакансий (статические данные) |
+| [`vacancies.md`](requirements/vacancies.md) | Редактируемые карточки вакансий, история и вложения |
+| [`contracts.md`](requirements/contracts.md) | Договоры по шаблонам, реестр и скачивание Word |
+| [`staff.md`](requirements/staff.md) | График и контакты, нормы и ёмкость команды |
+| [`marketing.md`](requirements/marketing.md) | Маркетинг, группы проектов и стоимость лида |
 | [`knowledge.md`](requirements/knowledge.md) | База знаний, редактор, разделы и корзина |
 | [`rates.md`](requirements/rates.md) | Ставки: тарифы по проекту/городу/юр. лицу/должности, доход за смену/неделю/месяц |
 | [`quality.md`](requirements/quality.md) | Контроль качества: чек-листы, шкалы, расчёт процентов, права |
 | [`quality-analytics.md`](requirements/quality-analytics.md) | Контроль качества: показатели, их источники, возможные разрезы и чего в данных нет |
-| [`analytics.md`](requirements/analytics.md) | Аналитика (демонстрационный раздел) |
+| [`analytics.md`](requirements/analytics.md) | Карта потребности Лавки и требования к плану и воронке |
 
 ### Архитектура — [`architecture/`](architecture/)
 
@@ -64,7 +67,7 @@
 - [`ADR-002-auth.md`](architecture/decisions/ADR-002-auth.md) — Supabase Auth и RLS без ролей *(заменено на ADR-004)*
 - [`ADR-003-state-management.md`](architecture/decisions/ADR-003-state-management.md) — единый React Context
 - [`ADR-004-portal-auth.md`](architecture/decisions/ADR-004-portal-auth.md) — собственная авторизация портала, роли и права
-- [`ADR-005-access-control-v2.md`](architecture/decisions/ADR-005-access-control-v2.md) — права разделов в базе: VISIBLE / VIEW / EDIT *(реализована фаза A, к БД не применялась)*
+- [`ADR-005-access-control-v2.md`](architecture/decisions/ADR-005-access-control-v2.md) — права разделов в базе: VISIBLE / VIEW / EDIT (текущее применение — [права](requirements/access-control.md))
 - [`ADR-006-quality-score.md`](architecture/decisions/ADR-006-quality-score.md) — оценку проверки качества считает база, интерфейс только показывает
 
 ### База данных — [`database/`](database/)
@@ -80,11 +83,15 @@
 | Документ | Содержание |
 |---|---|
 | [`current.md`](tasks/current.md) | Активные задачи |
+| [`TASK-004-portal-auth.md`](tasks/TASK-004-portal-auth.md) | Переход на собственную авторизацию |
+| [`TASK-005-addresses.md`](tasks/TASK-005-addresses.md) | Реестр адресов |
 | [`TASK-006-ui-polish.md`](tasks/TASK-006-ui-polish.md) | Визуальный рефакторинг: токены, состояния, таблицы, дроверы |
 | [`TASK-007-bulk-clear.md`](tasks/TASK-007-bulk-clear.md) | Массовая очистка потребности |
 | [`TASK-008-rates.md`](tasks/TASK-008-rates.md) | Раздел «Ставки»: тарифы по проекту/городу/юр. лицу/должности |
 | [`TASK-009-unify-projects.md`](tasks/TASK-009-unify-projects.md) | Единый список проектов на весь портал |
+| [`TASK-010-vacancy-projects.md`](tasks/TASK-010-vacancy-projects.md) | Перенос описаний вакансий в БД |
 | [`TASK-013-quality-control.md`](tasks/TASK-013-quality-control.md) | Раздел «Контроль качества»: чек-листы по проектам и проверка самоотказов |
+| [`TASK-014-documentation.md`](tasks/TASK-014-documentation.md) | Сверка документации, кода и схемы |
 | [`backlog.md`](tasks/backlog.md) | Отложенное, с приоритетами и оценками |
 | [`completed.md`](tasks/completed.md) | Завершённое, с коммитами |
 | [`TEMPLATE.md`](tasks/TEMPLATE.md) | Шаблон технического задания |
@@ -118,41 +125,36 @@
 [`sections/demand/README.md`](../src/components/portal/sections/demand/README.md),
 [`sections/addresses/README.md`](../src/components/portal/sections/addresses/README.md),
 [`sections/candidates/README.md`](../src/components/portal/sections/candidates/README.md),
+[`sections/contracts/README.md`](../src/components/portal/sections/contracts/README.md),
+[`sections/staff/README.md`](../src/components/portal/sections/staff/README.md),
+[`sections/knowledge/README.md`](../src/components/portal/sections/knowledge/README.md),
+[`sections/vacancies/README.md`](../src/components/portal/sections/vacancies/README.md),
 [`sections/rates/README.md`](../src/components/portal/sections/rates/README.md),
 [`sections/settings/README.md`](../src/components/portal/sections/settings/README.md),
 [`sections/quality/README.md`](../src/components/portal/sections/quality/README.md).
 
 ## Текущее состояние проекта
 
-Чтобы не создавать ложных ожиданий:
+Срез `dcca0f4` от 16 декабря 2026. Состояние кода и метаданных базы
+не подтверждает выпуск конкретной версии на Vercel.
 
-- На реальных данных Supabase работают **Потребность**, **Адреса**,
-  **Кандидаты**, **Ставки**, а в **Настройках** — справочники, команда и
-  роли, журнал действий. У «Адресов» и «Ставок» пока нет полноценной
-  построчной истории изменений (как у «Потребности») — только снимок
-  «кто/когда» в самой строке; у «Адресов» документы — только внешние
-  ссылки, без загрузки файлов (в проекте нет Supabase Storage).
+- Из 14 пунктов меню только **Обзор** и **Уведомления** показывают
+  «Раздел в разработке». Демонстрационные показатели удалены (C-7).
+- В **Адресах** история потребности по дням хранится отдельно от карточки.
+  Полной истории полей карточки и ставок нет. Документы адреса — внешние ссылки.
+  **Договоры** сохраняют созданные DOCX в БД.
+
 - **Список проектов — один на весь портал** (`candidate_list_options`,
   `list_type = project`): расширяется в «Настройки → Списки → Проекты» без
   миграции и деплоя, одинаково виден в «Кандидатах», «Потребности»,
   «Адресах» и «Ставках» (TASK-009). Enum `candidate_project` в схеме
   остался, но больше не используется ни одной колонкой.
-- Разделы **Обзор**, **Маркетинг**, **Аналитика** и **Уведомления** показывают
-  заглушку «раздел в разработке». До C-7 они показывали выдуманные цифры как
-  рабочие; выдумка удалена целиком, а не заменена другой выдумкой. Разделы
-  остались в меню и в матрице прав. **Описание вакансий** работает на
-  статических данных из Excel — они настоящие, просто не редактируются
-  в портале.
-- **Авторизация — своя** (TASK-004): пользователи создаются в портале, роль
-  определяет доступ к разделам, проверка живёт и в интерфейсе, и в RLS.
-  Миграция **применена к боевой БД**; остальные шаги развёртывания (JWT-секрет,
-  первый администратор, `enable_signup`, чек-лист) не подтверждены — см.
-  [`tasks/TASK-004-portal-auth.md`](tasks/TASK-004-portal-auth.md).
-- Разграничения данных **по проектам нет**: роль решает, какие разделы видны,
-  но внутри раздела видны все проекты. Персональные данные кандидатов
-  доступны всем четырём ролям.
-- Данные не обновляются в реальном времени: изменения коллеги видны только
-  после перезагрузки.
+- Роли и права по разделам приходят из БД. [Доступ по проектам](requirements/access-control.md)
+  и дополнительная видимость адресов зависят от таблицы и пользователя.
+- Общей подписки Realtime нет. Матрица видимости и карта Лавки периодически
+  перечитывают данные, остальные экраны обновляются по своим событиям.
+- [Журнал БД и каталог миграций](database/migrations.md) расходятся.
+  Успешная сборка приложения не подтверждает воспроизводимость базы.
 
 ## Правила обновления документации
 
