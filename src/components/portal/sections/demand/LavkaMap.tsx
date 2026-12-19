@@ -2,80 +2,20 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   periods,
-  areaFor,
   type Snapshot,
-  type Item,
 } from "@/lib/portal/lavkaData";
+import {
+  type Range, type Row, addressCount, comparePeriods, expand, groups,
+  inRange, invalidRange, norm, percent, schedule, unique,
+} from "@/lib/portal/lavkaAnalytics";
 import shapes from "./lavkaDistricts.json";
 import { useAddressReads } from "../../context/AddressReads";
 import css from "./LavkaMap.module.css";
 
-type Row = Item & { date: string; address: string; job: string; city: string };
 const fmt = (n: number) => n.toLocaleString("ru-RU");
 const date = (v: string) => v.split("-").reverse().join(".");
 const label = ([a, b]: string[]) =>
   a === b ? date(a) : date(a) + " – " + date(b);
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/ё/g, "е")
-    .replace(/^район\s+|\s+район$/g, "")
-    .trim();
-const percent = (v: number, n: number) =>
-  n ? ((v * 100) / n).toFixed(1).replace(".", ",") + "%" : "—";
-const unique = (rows: Row[]) =>
-  new Set(rows.map((r) => r.key).filter(Boolean)).size;
-const addressCount = (rows: Row[]) => new Set(rows.map((r) => r.address)).size;
-const inRange = (rows: Row[], w: string[]) =>
-  rows.filter((r) => r.date >= w[0] && r.date <= w[1]);
-function schedule(r: Row) {
-  const s = r.schedule.replace(/\s+/g, "").replaceAll("|", "/");
-  return (
-    ["2/2", "5/2", "6/1", "3/3", "4/2", "1/1"].find((x) => s.includes(x)) ||
-    r.schedule ||
-    "Не указан"
-  );
-}
-function expand(rows: Snapshot[]) {
-  return rows.flatMap((r) => {
-    const items = r.items.length
-      ? r.items
-      : r.count > 0
-        ? [
-            {
-              key: "",
-              metro: "",
-              area: areaFor(r.address, r.district),
-              district: r.district,
-              schedule: r.schedule,
-            },
-          ]
-        : [];
-    return items.map((item) => ({
-      ...item,
-      district: item.district || r.district,
-      city: r.city,
-      date: r.date,
-      address: r.address,
-      job: r.job,
-    }));
-  });
-}
-function groups(rows: Row[], field: (r: Row) => string, byKey: boolean) {
-  const m = new Map<string, Row[]>();
-  for (const r of rows) {
-    const key = field(r);
-    const list = m.get(key) ?? [];
-    list.push(r);
-    m.set(key, list);
-  }
-  return [...m]
-    .map(([name, data]) => {
-      const keys = unique(data);
-      return { name, data, keys, value: byKey ? keys : data.length };
-    })
-    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "ru"));
-}
 function table(headers: string[], body: ReactNode) {
   return (
     <div className={css.scroll}>
@@ -149,7 +89,7 @@ export function LavkaMap() {
   const [city, setCity] = useState("Москва");
   const [oblast, setOblast] = useState(true);
   const [byKey, setByKey] = useState(false);
-  const [period, setPeriod] = useState("");
+  const [range, setRange] = useState<Range>(["", ""]);
   const [day, setDay] = useState("");
   const [district, select] = useState("");
   const [query, search] = useState("");
@@ -161,16 +101,14 @@ export function LavkaMap() {
     (r) => r.city === city && (oblast || r.area === "city"),
   ), [all, city, oblast]);
   const weeks = useMemo(() => periods([...new Set(all.map((r) => r.date))]), [all]);
-  const comparisons = useMemo(() => weeks.map(w => {
-    const data = inRange(base, w);
-    return { w, total: data.length, keys: unique(data), count: addressCount(data) };
-  }), [base, weeks]);
-  const range = weeks.find((w) => w[0] === period);
-  const full = useMemo(() => range ? inRange(base, range) : base, [base, range]);
-  const rows = useMemo(() => day ? full.filter((r) => r.date === day) : full, [full, day]);
-  const days = useMemo(() => groups(full, (r) => r.date, byKey).sort((a, b) =>
+  const period = !range[0] && !range[1] ? "" :
+    weeks.find(([a, b]) => a === range[0] && b === range[1])?.[0] ?? "custom";
+  const rows = useMemo(() => inRange(base, day ? [day, day] : range), [base, day, range]);
+  const comparisons = useMemo(() => comparePeriods(rows, weeks, day ? [day, day] : range),
+    [rows, weeks, day, range]);
+  const days = useMemo(() => groups(rows, (r) => r.date, byKey).sort((a, b) =>
     a.name.localeCompare(b.name),
-  ), [full, byKey]);
+  ), [rows, byKey]);
   const maxDay = Math.max(1, ...days.map(d => d.value));
   const districts = useMemo(() => groups(rows, (r) => r.district, byKey), [rows, byKey]);
   const popular = useMemo(() => districts.map(g => ({
@@ -237,9 +175,13 @@ export function LavkaMap() {
       .getElementById("lavka-detail")
       ?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
-  function choose(w: string) {
-    setPeriod(w);
+  function applyRange(next: Range) {
+    setRange(next);
     reset();
+  }
+  function choose(w: string) {
+    const week = weeks.find(([start]) => start === w);
+    applyRange(week ? [week[0], week[1]] : ["", ""]);
     document.getElementById("lavka-top")?.scrollIntoView({ block: "start" });
   }
   function bars(data: Row[], rank = false) {
@@ -297,7 +239,7 @@ export function LavkaMap() {
         </div>
         <p>
           Источник — раздел «Адреса». Каждая строка выгрузки даёт упоминание.
-          Повторные LPD в дневной потребности учитываются один раз.
+          В метрике «Уникальные LPD» каждый номер учитывается один раз за выбранный период.
         </p>
         {failed && (
           <p role="alert">
@@ -344,6 +286,7 @@ export function LavkaMap() {
             <small>Период анализа</small>
             <select value={period} onChange={(e) => choose(e.target.value)}>
               <option value="">Весь период</option>
+              {period === "custom" && <option value="custom">Свой период</option>}
               {weeks.map((w) => (
                 <option key={w[0]} value={w[0]}>
                   {label(w)}
@@ -351,6 +294,15 @@ export function LavkaMap() {
               ))}
             </select>
           </label>
+          <label>
+            <small>Дата с</small>
+            <input type="date" value={range[0]} onChange={e => applyRange([e.currentTarget.value, range[1]])} />
+          </label>
+          <label>
+            <small>Дата по</small>
+            <input type="date" value={range[1]} onChange={e => applyRange([range[0], e.currentTarget.value])} />
+          </label>
+          {(period || day) && <button type="button" onClick={() => applyRange(["", ""])}>Сбросить даты</button>}
         </div>
         {weeks
           .slice(-2)
@@ -365,6 +317,8 @@ export function LavkaMap() {
       </section>
       {!records ? (
         <p role="status">{failed ? "Данные недоступны" : "Загрузка данных…"}</p>
+      ) : invalidRange(range) ? (
+        <p role="alert">Дата начала позже даты окончания. Проверьте период.</p>
       ) : !records.length ? (
         <p>
           Нет доступных записей Лавки. Проверьте доступ к проекту, адресам и
@@ -545,16 +499,16 @@ export function LavkaMap() {
             <h3>Сравнение периодов</h3>
             {table(
               ["Период", "Упоминания", "LPD", "Адреса", "Доля упоминаний"],
-              comparisons.map(({ w, total, keys, count }) => {
+              comparisons.map(({ w, total, keys, count, share }) => {
                 return (
                   <tr key={w[0]}>
                     <td>
-                      {option(label(w), w[0] === period, () => choose(w[0]))}
+                      {option(label(w), w[0] === range[0] && w[1] === range[1], () => applyRange(w))}
                     </td>
                     <td>{fmt(total)}</td>
                     <td>{fmt(keys)}</td>
                     <td>{count}</td>
-                    <td>{percent(total, base.length)}</td>
+                    <td>{share}</td>
                   </tr>
                 );
               }),

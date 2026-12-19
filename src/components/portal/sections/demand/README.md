@@ -70,6 +70,7 @@ DemandSection
 `portal_demand_updates` независимо от окна матрицы.
 
 `LavkaMap.tsx` используется из `../AnalyticsSection.tsx`.
+Расчёты в `src/lib/portal/lavkaAnalytics.ts` используют даты выгрузок. Все блоки и CSV получают строки выбранного периода. При изменении дат сбрасываются день, район и поиск.
 [Правила карты](../../../../../docs/requirements/analytics.md) отличают
 упоминания, уникальные ЛПД и требуемое число людей.
 

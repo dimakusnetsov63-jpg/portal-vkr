@@ -221,3 +221,4 @@
     padding: 12px;
   }
 }
+.controls input[type="date"] { width: 155px; max-width: 100%; }
