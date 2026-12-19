@@ -280,3 +280,22 @@ function sameSchedules(current: string[], next: string[]): boolean {
   if (current.length !== next.length) return false;
   return next.every((schedule) => current.includes(schedule));
 }
+
+// Карточки остаются раздельными по должности. На дату один адрес
+// получает единицу только у первой подходящей должности.
+export function lavkaLocation(city: string, address: string): string {
+  return [city, address].map(part =>
+    part.toLowerCase().trim().replace(/ё/g, "е").replace(/\s+/g, " ")
+  ).join("|");
+}
+
+export function countLavkaAddresses(objects: ImportedObject[], prior = new Map<string, string>()) {
+  const claimed = new Set<string>();
+  for (const obj of objects) {
+    const location = lavkaLocation(obj.city, obj.address);
+    const owner = prior.get(location);
+    const key = objectKey(obj.project, obj.city, obj.position, obj.address);
+    obj.required = !claimed.has(location) && (!owner || owner === key) ? 1 : 0;
+    if (obj.required) claimed.add(location);
+  }
+}

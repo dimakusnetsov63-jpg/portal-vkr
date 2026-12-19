@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateByObject, planAddressWrites, type ImportedObject } from "./addressPlan";
+import { countLavkaAddresses, lavkaLocation, objectKey, aggregateByObject, planAddressWrites, type ImportedObject } from "./addressPlan";
 import { EMPTY_CONDITIONS, type ImportedConditions } from "./mapping/normalizeConditions";
 import type { DemandImportRow } from "./types";
 import type { AddressRow } from "../supabase/addresses.types";
@@ -451,4 +451,17 @@ describe("aggregateByObject — условия работы", () => {
     // Одиночное поле остаётся «первым непустым», как и остальные условия.
     expect(object!.conditions.scheduleType).toBe("5/2");
   });
+});
+
+it("counts a Lavka address once across roles and tickets, separately by city", () => {
+  const objects = aggregateByObject([
+    makeRow({ demand: 8 }), makeRow(), makeRow({ position: "Сборщик" }),
+    makeRow({ city: "Казань" }),
+  ]);
+  countLavkaAddresses(objects);
+  expect(objects.map(o => o.required)).toEqual([1, 0, 1]);
+  const o = objects[1]!;
+  countLavkaAddresses(objects, new Map([[lavkaLocation(o.city, o.address),
+    objectKey(o.project, o.city, o.position, o.address)]]));
+  expect(objects.map(o => o.required)).toEqual([0, 1, 1]);
 });

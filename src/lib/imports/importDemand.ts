@@ -12,6 +12,8 @@ import {
 } from "../supabase/addressesRepo";
 import {
   aggregateByObject,
+  countLavkaAddresses,
+  lavkaLocation,
   objectKey,
   planAddressWrites,
   type ImportedObject,
@@ -47,9 +49,8 @@ function yieldToUi(): Promise<void> {
  *
  * The result of an import is rows in **public.addresses** («Адреса»), not in
  * public.staffing_demand: one card per (project, city, full_address,
- * position), with `required_count` = how many people that object needs. For
- * ticket-shaped sources like «Яндекс Лавка» one open ticket = one required
- * person, so several tickets on the same object/position are summed. The
+ * position), with `required_count` = how many people that object needs.
+ * For Яндекс Лавка one location counts once per snapshot. The
  * ticket's own date is deliberately not part of the key — an address card
  * has no date dimension (see docs/requirements/addresses.md).
  *
@@ -134,6 +135,7 @@ export async function importDemand(
   const observations = new Map<string, Item[]>();
   const aliases = new Map<string, Set<string>>();
   if (isLavka) {
+    if (!rows.length && errors[0]) throw new Error(errors[0].reason);
     if (!rows.length || (errors.length && input.mode === "sync"))
       throw new Error(
         "Проверьте строки выгрузки. Синхронизация неполного файла остановлена.",
@@ -152,14 +154,14 @@ export async function importDemand(
       if (card.district) districts.set(card.full_address, card.district);
     }
     const tickets = new Map<string, string>();
-    const prior = new Map<string, number>();
+    const prior = new Map<string, string>();
     if (input.mode === "add") {
       for (const old of await snapshots(
         new AbortController().signal,
         input.demandDate,
       )) {
         const key = objectKey(input.project, old.city, old.job, old.address);
-        prior.set(key, old.count);
+        if (old.count > 0) prior.set(lavkaLocation(old.city, old.address), key);
         observations.set(key, [...old.items]);
         for (const item of old.items) if (item.key) tickets.set(item.key, key);
       }
@@ -209,12 +211,7 @@ export async function importDemand(
       observations.set(key, items);
     }
     objects = aggregateByObject(rows);
-    if (input.mode === "add")
-      for (const obj of objects)
-        obj.required +=
-          prior.get(
-            objectKey(obj.project, obj.city, obj.position, obj.address),
-          ) ?? 0;
+    countLavkaAddresses(objects, prior);
   }
   const plan = planAddressWrites(
     objects,

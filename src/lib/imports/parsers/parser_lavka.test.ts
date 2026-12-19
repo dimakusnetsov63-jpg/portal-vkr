@@ -35,6 +35,7 @@ const HEADERS = [
   "График",
   "Ночной формат работы",
   "Разгрузка",
+  "Исполнитель",
 ];
 
 type SheetRow = {
@@ -151,7 +152,7 @@ describe("parserLavkaV1", () => {
   it("keeps open, pending and approval-required statuses", () => {
     const workbook = makeWorkbook([
       { task: "Москва | Вакансия Курьер для площадки: ул. Ленина, 1 | 1", status: "Открыт", position: "Курьер", date: new Date("2026-08-01") },
-      { task: "Москва | Вакансия Курьер для площадки: ул. Ленина, 2 | 2", status: "Готов к выходу", position: "Курьер", date: new Date("2026-08-01") },
+      { task: "Москва | Вакансия Курьер для площадки: ул. Ленина, 2 | 2", status: "Открыт", position: "Курьер", date: new Date("2026-08-01") },
       { task: "Москва | Вакансия Курьер для площадки: ул. Ленина, 3 | 3", status: "Ожидает подтверждения", position: "Курьер", date: new Date("2026-08-01") },
       { task: "Москва | Вакансия Курьер для площадки: ул. Ленина, 4 | 4", status: "Требуется согласование", position: "Курьер", date: new Date("2026-08-01") },
     ]);
@@ -226,7 +227,7 @@ describe("parserLavkaV1 — выгрузка без «Теги» и «Колич
         "Задача",
         "LPD-22385",
         row.task,
-        "Сергей Абалмасов(abalmasov-st)",
+        null,
         row.status,
         null,
         row.date,
@@ -241,6 +242,18 @@ describe("parserLavkaV1 — выгрузка без «Теги» и «Колич
     return workbook;
   }
 
+  it("counts only open tickets without an assignee", () => {
+    const workbook = makeWorkbook2708(["Открыт", "Открыт", "Готов к выходу", "Закрыт", ""].map(status => ({
+      task: "Москва | Вакансия Курьер для площадки: МСК Ленина, 1 | 123",
+      status, date: new Date("2026-08-27"),
+    })));
+    workbook.worksheets[0]!.getCell("E3").value = "Иван";
+    const result = parserLavkaV1.extractRows(workbook, CONFIG, "Яндекс Лавка");
+    expect(result.rows.map(row => row.rowNumber)).toEqual([2]);
+    workbook.worksheets[0]!.getCell("E1").value = null;
+    expect(parserLavkaV1.extractRows(workbook, CONFIG, "Яндекс Лавка").errors[0]?.reason).toContain("Исполнитель");
+  });
+
   it("canParse is true even without «Теги» и «Количество вакансий»", () => {
     expect(parserLavkaV1.canParse(makeWorkbook2708([]), CONFIG)).toBe(true);
   });
@@ -249,7 +262,7 @@ describe("parserLavkaV1 — выгрузка без «Теги» и «Колич
     const workbook = makeWorkbook2708([
       {
         task: "Москва | Вакансия Кладовщик для площадки: МСК Академика Анохина, 2к1Б (супермаркет 4) | 2024120501",
-        status: "Готов к выходу",
+        status: "Открыт",
         date: new Date("2026-08-27T00:00:00Z"),
       },
     ]);
@@ -328,7 +341,7 @@ describe("parserLavkaV1 — выгрузка без «Теги» и «Колич
       new Date("2026-08-27T00:00:00Z"),
       null,
       "Открыт",
-      "Сергей Абалмасов(abalmasov-st)",
+      null,
       "Москва | Вакансия Курьер для площадки: МСК Ленина, 1 | 123",
       "LPD-1",
       "Задача",
