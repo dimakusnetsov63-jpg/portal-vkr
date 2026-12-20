@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useAddressReads } from "../../context/AddressReads";
-import { EmptyState, ErrorState } from "../../ui/StateViews";
+import { ErrorState } from "../../ui/StateViews";
 import type { AddressRow } from "@/lib/supabase/addresses.types";
 import type { DemandFilters } from "./demandFilters";
 import { demandMapPoints } from "./demandMapPoints";
@@ -103,13 +103,11 @@ export function DemandAddressMap({ search, project, city, position }: DemandFilt
       {result === "error" && <ErrorState onRetry={() => { setResult(null); retry(attempt + 1); }} />}
       {Array.isArray(result) && (
         <>
-          {points.length > 0
-            ? <MapCanvas points={points} />
-            : <EmptyState
-                title={missing ? "Нет адресов с координатами" : "Нет адресов с потребностью"}
-                text={missing ? "Заполните координаты, чтобы адрес появился на карте." : "Попробуйте изменить фильтры."}
-              />}
-          {missing > 0 && <p>Без корректных координат: {missing}. Заполните широту и долготу в карточке адреса.</p>}
+          {points.length > 0 && <MapCanvas points={points} />}
+          {missing > 0 && (
+            <p role="status">Адресов без координат: {missing}. Заполните широту и долготу в карточке адреса.</p>
+          )}
+          {points.length === 0 && missing === 0 && <p role="status">Нет адресов с потребностью по этим фильтрам.</p>}
         </>
       )}
     </div>

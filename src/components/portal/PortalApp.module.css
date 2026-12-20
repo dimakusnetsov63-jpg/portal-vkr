@@ -24,6 +24,9 @@
     max-width: 1640px;
     margin: 0 auto;
   }
+  .contentWide {
+    max-width: none;
+  }
 }
 
 @media (max-width: 1280px) {

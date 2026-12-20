@@ -12,6 +12,7 @@
 .table {
   border-collapse: separate;
   border-spacing: 0;
+  width: 100%;
   min-width: max-content;
 }
 .table th,
