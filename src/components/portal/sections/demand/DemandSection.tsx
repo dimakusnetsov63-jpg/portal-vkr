@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cityOptionsFrom } from "@/components/portal/ui/cityOptions";
@@ -28,6 +29,11 @@ import { parseDemandParams, serializeDemandParams } from "./demandQueryParams";
 import { filterGroupsByRowStatus, type DemandRowStatus } from "./demandRowMeta";
 import styles from "./DemandSection.module.css";
 
+const DemandAddressMap = dynamic(
+  () => import("./DemandAddressMap").then((module) => module.DemandAddressMap),
+  { ssr: false, loading: () => <p role="status">Загрузка карты…</p> },
+);
+
 export function DemandSection() {
   const {
     demandRows,
@@ -43,11 +49,13 @@ export function DemandSection() {
     demandRowMeta,
     setContextAction,
     currentUser,
+    can,
   } = usePortal();
 
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const [showMap, setShowMap] = useState(false);
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [cityFilter, setCityFilter] = useState("");
@@ -255,6 +263,15 @@ export function DemandSection() {
           onExpandAll={expandAll}
           onCollapseAll={collapseAll}
         />
+
+        {can("addresses") && (
+          <div className={styles.addressMap}>
+            <Button type="button" size="sm" aria-expanded={showMap} onClick={() => setShowMap(!showMap)}>
+              {showMap ? "Скрыть карту" : "Карта потребности"}
+            </Button>
+            {showMap && <DemandAddressMap search={search} project={projectFilter} city={cityFilter} position={positionFilter} />}
+          </div>
+        )}
 
         {demandLoading && <SkeletonRows rows={8} />}
         {!demandLoading && demandError && <ErrorState onRetry={refreshDemand} />}

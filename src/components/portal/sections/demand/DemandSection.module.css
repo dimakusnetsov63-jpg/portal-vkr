@@ -673,3 +673,36 @@
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
+
+.addressMap {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.addressMap > .addressMap {
+  justify-self: stretch;
+  padding: 0;
+}
+
+.addressMapCanvas {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  min-height: 18rem;
+  max-height: 65vh;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  isolation: isolate;
+}
+
+.addressMapPin {
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  border: var(--sp-1) solid var(--surface);
+  box-shadow: var(--shadow-s);
+}
+
+.addressMapPin:focus-visible {
+  outline: var(--sp-1) solid var(--text-1);
+}
