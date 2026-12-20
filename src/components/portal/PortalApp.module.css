@@ -16,19 +16,6 @@
   animation: portal-fadein var(--dur-2) var(--ease-out);
 }
 
-/* Very wide displays: the content column stops growing so tables and KPI rows
-   don't stretch into unreadable line lengths on 1920+. */
-@media (min-width: 1700px) {
-  .content {
-    width: 100%;
-    max-width: 1640px;
-    margin: 0 auto;
-  }
-  .contentWide {
-    max-width: none;
-  }
-}
-
 @media (max-width: 1280px) {
   .content {
     padding: var(--sp-5) var(--sp-6) 64px;

@@ -96,7 +96,7 @@ function PortalShell() {
           состояния. Уйти из сломанного раздела достаточно, чтобы вернуться
           к рабочему.
         */}
-        <main className={activePage === "demand" ? `${styles.content} ${styles.contentWide}` : styles.content} key={activePage}>
+        <main className={styles.content} key={activePage}>
           <SectionErrorBoundary>
             <ActiveSection />
           </SectionErrorBoundary>
