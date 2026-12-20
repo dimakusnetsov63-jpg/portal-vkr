@@ -110,8 +110,23 @@ function simulateRoleSections(seed: SeedRow[], order: string[], role: PortalRole
     .sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
-const seed = parseSeed(migrationSql);
 const sectionOrder = parseSectionOrder(migrationSources);
+const operationsSeed = readFileSync(new URL(
+  "../../../supabase/migrations/20261214192651_seed_admin_and_operations_role_permissions.sql",
+  import.meta.url,
+), "utf8");
+const operationsRoles = [...operationsSeed.matchAll(/\('([a-z_]+)'::public\.portal_user_role, (true|false)\)/g)];
+const seed = [
+  ...parseSeed(migrationSql),
+  ...operationsRoles.flatMap(([, role, flag]) => sectionOrder.map((section) => ({
+    role: role as PortalRole,
+    section,
+    project: null,
+    visible: flag === "true",
+    canView: flag === "true",
+    canEdit: flag === "true",
+  }))),
+];
 
 function rowFor(role: PortalRole, section: string): SeedRow {
   const row = seed.find((item) => item.role === role && item.section === section && item.project === null);

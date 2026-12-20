@@ -91,13 +91,6 @@ export async function bulkUpdateAddressesFromImport(updates: { id: string; patch
   }
 }
 
-/** Removes the cards an import created, for "Отменить последний импорт". Cards it merely updated keep their (already overwritten) required_count — see revertImport.ts. */
-export async function deleteAddressesByImportId(importId: string): Promise<void> {
-  const supabase = createClient();
-  const { error } = await supabase.from("addresses").delete().eq("import_id", importId);
-  if (error) throw error;
-}
-
 export async function archiveAddress(id: string): Promise<AddressRow> {
   return updateAddress(id, { archived_at: new Date().toISOString() });
 }

@@ -155,15 +155,14 @@ export function DemandSection() {
     }));
   }, [visible]);
 
-  useEffect(() => {
-    if (citiesInitialized || groupedRaw.length === 0) return;
+  if (!citiesInitialized && groupedRaw.length > 0) {
     setCollapsedCities(
       Object.fromEntries(
         groupedRaw.flatMap((group) => group.cities.map((city) => [demandCityGroupKey(group.project, city.city), true])),
       ),
     );
     setCitiesInitialized(true);
-  }, [citiesInitialized, groupedRaw]);
+  }
 
   const groupedByCell = useMemo(
     () => (filledOnly ? filterGroupsByCellPredicate(groupedRaw, matrix, (v) => v > 0) : groupedRaw),

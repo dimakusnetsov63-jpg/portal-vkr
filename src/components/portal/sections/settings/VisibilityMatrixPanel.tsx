@@ -47,6 +47,7 @@ function CityAddresses({ project, city, render }: {
 
 export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
  const db=useMemo(()=>createClient(),[]);
+ const [scopes,setScopes]=useState<Pick<Address,"project"|"city">[]>([]);
  const reads=useAddressReads();
  const [updates,setUpdates]=useState<Map<string,{updated_at:string;estimated:boolean}>>(new Map());
  const [updatesFailed,setUpdatesFailed]=useState(false);
@@ -71,7 +72,6 @@ export const VisibilityMatrixPanel = memo(function VisibilityMatrixPanel(){
    document.addEventListener("visibilitychange",refresh);
    return ()=>{stopped=true;clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
  },[db,reads]);
- const [scopes,setScopes]=useState<Pick<Address,"project"|"city">[]>([]);
  const [rules,setRules]=useState<Rule[]>([]);
  const [open,setOpen]=useState<Record<string,boolean>>({});
  const [busy,setBusy]=useState(true);

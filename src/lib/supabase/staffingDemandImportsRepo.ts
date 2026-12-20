@@ -21,9 +21,9 @@ export async function listImportHistory(limit = 50): Promise<StaffingDemandImpor
   return data as unknown as StaffingDemandImportRow[];
 }
 
-/** Marks an import as reverted after revertImport.ts has deleted its rows. */
-export async function markImportReverted(importId: string): Promise<void> {
+/** Atomically undoes an import on the server. */
+export async function revertStaffingDemandImport(importId: string): Promise<void> {
   const supabase = createClient();
-  const { error } = await supabase.from("staffing_demand_imports").update({ status: "reverted" }).eq("id", importId);
-  if (error) throw error;
+  const { error } = await supabase.rpc("revert_staffing_demand_import", { p_import_id: importId });
+  if (error) throw new Error(error.message);
 }

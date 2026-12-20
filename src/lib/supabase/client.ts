@@ -4,6 +4,17 @@ import { fetchWithTokenRetry, getPortalAccessToken } from "./accessToken";
 import type { Database } from "./database.types";
 import type { PortalAuthDatabase } from "./portalAuth.types";
 
+type PortalDatabase = Database & {
+  public: {
+    Functions: {
+      revert_staffing_demand_import: {
+        Args: { p_import_id: string };
+        Returns: undefined;
+      };
+    };
+  };
+};
+
 const clientOptions = {
   // Портал не использует Supabase Auth: токен выпускает он сам под свою
   // сессию (`/api/auth/token`). При заданном accessToken supabase-js не
@@ -19,7 +30,7 @@ const clientOptions = {
  * `accessToken.ts`, so extra instances cost nothing.
  */
 export function createClient() {
-  return createSupabaseClient<Database>(supabaseEnv.url(), supabaseEnv.publishableKey(), clientOptions);
+  return createSupabaseClient<PortalDatabase>(supabaseEnv.url(), supabaseEnv.publishableKey(), clientOptions);
 }
 
 /**

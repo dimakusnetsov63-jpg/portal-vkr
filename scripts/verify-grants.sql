@@ -42,6 +42,11 @@ declare
     -- INSERT для договоров выдан на уровне полей, без created_by и created_at.
     'project_contracts',       'DELETE,SELECT',
     'demand_map_reports',      'SELECT',
+    'marketing_workbook_rows', 'SELECT',
+    'project_demand_updates',  'SELECT',
+    'visibility_groups',       'DELETE,INSERT,SELECT,UPDATE',
+    'visibility_group_members','DELETE,INSERT,SELECT,UPDATE',
+    'visibility_rules',        'DELETE,INSERT,SELECT,UPDATE',
     -- Шаблон проверки архивируется, а не удаляется — на него ссылаются
     -- заполненные проверки; у блоков и пунктов delete есть.
     'quality_checklists',      'INSERT,SELECT,UPDATE',

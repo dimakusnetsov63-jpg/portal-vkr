@@ -45,12 +45,18 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
 
-      - run: npm ci
+      - name: Install dependencies
+        id: install
+        run: npm ci
 
-      - run: npm run typecheck
-      - run: npm run lint
       - run: npm test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npm run typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npm run lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: npm run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
   dependency-audit:
     name: dependency-audit (informational)
@@ -174,3 +180,15 @@ jobs:
 
       - if: always()
         run: npx supabase stop
+
+  release-ready:
+    name: release-ready
+    needs: [verify, rls-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require verification and RLS
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          RLS_RESULT: ${{ needs.rls-tests.result }}
+        run: test "$VERIFY_RESULT" = success && test "$RLS_RESULT" = success

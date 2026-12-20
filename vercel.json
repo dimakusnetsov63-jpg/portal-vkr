@@ -1,0 +1,3 @@
+{
+  "buildCommand": "node scripts/require-release-check.mjs && npm run build"
+}

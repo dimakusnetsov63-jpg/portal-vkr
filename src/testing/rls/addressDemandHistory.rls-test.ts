@@ -261,3 +261,62 @@ describe("RLS + RPC: address_demand_history / staffing_demand_effective (2026080
     });
   });
 });
+
+describe("TASK-015: сохранность потребности и импорта", () => {
+  const marker = testMarker();
+  const project = `${marker}-own`;
+  const otherProject = `${marker}-other`;
+  let editor: TestPortalUser;
+  let otherEditor: TestPortalUser;
+
+  beforeAll(async () => {
+    editor = await createTestPortalUser("coordinator", [project], marker);
+    otherEditor = await createTestPortalUser("coordinator", [otherProject], `${marker}b`);
+  });
+
+  afterAll(() => cleanupTestFixtures(marker));
+
+  it("повторный upsert обновляет одну ручную строку", async () => {
+    const key = { project, city: "Москва", position: "Курьер", demand_date: "2026-12-20", address: null };
+    for (const planned_count of [2, 5]) {
+      const response = await asUserFetch(editor.id,
+        "/staffing_demand?on_conflict=project,city,position,demand_date,address", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+          body: JSON.stringify({ ...key, planned_count }),
+        });
+      expect(response.ok, await response.text()).toBe(true);
+    }
+    const result = await asUserFetch(editor.id, `/staffing_demand?project=eq.${project}&select=planned_count`);
+    expect(await result.json()).toEqual([{ planned_count: 5 }]);
+  });
+
+  it("сохраняет оба снимка при конфликте, а безопасную отмену разрешает повторить", async () => {
+    const base = { project, parser_key: "test", parser_version: 1, file_name: "test.xlsx", mode: "add", status: "success" };
+    const first = await insertTestRow<{ id: string }>("staffing_demand_imports", { ...base, new_rows: 1 });
+    const later = await insertTestRow<{ id: string }>("staffing_demand_imports", base);
+    const address = await insertTestRow<{ id: string }>("addresses", {
+      project, city: "Москва", position: "Курьер", full_address: "Тестовый адрес", source: "excel", import_id: first.id,
+    });
+    const snapshot = { address_id: address.id, project, city: "Москва", position: "Курьер" };
+    await insertTestRow("address_demand_history", {
+      ...snapshot, demand_date: "2026-12-20", import_id: first.id, required_count: 2,
+    });
+    await insertTestRow("address_demand_history", {
+      ...snapshot, demand_date: "2026-12-21", import_id: later.id, required_count: 5,
+    });
+    const undo = (user: TestPortalUser, id: string) => asUserFetch(user.id, "/rpc/revert_staffing_demand_import", {
+      method: "POST", body: JSON.stringify({ p_import_id: id }),
+    });
+    expect((await undo(otherEditor, first.id)).status).toBe(403);
+    expect((await undo(editor, first.id)).status).toBe(409);
+    const readSnapshots = () => asUserFetch(editor.id,
+      `/address_demand_history?address_id=eq.${address.id}&select=required_count&order=demand_date`);
+    expect(await (await readSnapshots()).json()).toEqual([{ required_count: 2 }, { required_count: 5 }]);
+    // The later import only wrote a snapshot in this fixture and changed no card.
+    expect((await undo(editor, later.id)).ok).toBe(true);
+    expect((await undo(editor, first.id)).ok).toBe(true);
+    expect((await undo(editor, first.id)).ok).toBe(true);
+    expect(await (await readSnapshots()).json()).toEqual([]);
+  });
+});

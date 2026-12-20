@@ -1,0 +1,6 @@
+create table if not exists public.visibility_groups (code text primary key check (code ~ '^[a-z_]{2,40}$'),label text not null,created_at timestamptz not null default now());
+create table if not exists public.visibility_group_members (group_code text not null references public.visibility_groups(code) on delete cascade,user_id uuid not null references public.portal_users(id) on delete cascade,primary key (group_code,user_id));
+create table if not exists public.visibility_rules (id uuid primary key default gen_random_uuid(),project text not null,city text not null,address_id uuid references public.addresses(id) on delete cascade,group_code text not null references public.visibility_groups(code) on delete cascade,visible boolean not null default true,created_at timestamptz not null default now());
+create unique index if not exists visibility_rules_scope_key on public.visibility_rules(project,city,coalesce(address_id,'00000000-0000-0000-0000-000000000000'::uuid),group_code);
+insert into public.visibility_groups(code,label) values ('bragin','Брагин'),('marketing','Маркетинг'),('contractors','Подрядчики') on conflict(code) do update set label=excluded.label;
+insert into public.visibility_group_members(group_code,user_id) select 'marketing',id from public.portal_users where role='marketolog' on conflict do nothing;

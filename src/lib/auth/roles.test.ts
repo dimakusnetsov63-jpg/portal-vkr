@@ -14,7 +14,7 @@ import {
  * когда матрица уже жила в базе, поэтому в ROLE_PERMISSIONS у них пусто —
  * см. отдельную проверку ниже.
  */
-const BASELINE_ROLES = ["head", "coordinator", "manager", "recruiter"] as const satisfies readonly PortalRole[];
+const BASELINE_ROLES = ["admin", "head", "coordinator", "manager", "recruiter"] as const satisfies readonly PortalRole[];
 
 describe("canAccess — минимальные права из ТЗ", () => {
   it("даёт руководителю все разделы и управление пользователями", () => {
@@ -75,7 +75,7 @@ describe("canAccess — минимальные права из ТЗ", () => {
     expect(canAccess("recruiter", "users")).toBe(false);
   });
 
-  it("даёт «Адреса» и «Ставки» всем четырём ролям baseline, в отличие от большинства разделов", () => {
+  it("даёт «Адреса» и «Ставки» администраторам и ролям baseline, в отличие от большинства разделов", () => {
     const withAddresses = PORTAL_ROLES.filter((role) => canAccess(role, "addresses"));
     expect(withAddresses).toEqual([...BASELINE_ROLES]);
     const withRates = PORTAL_ROLES.filter((role) => canAccess(role, "rates"));
@@ -94,9 +94,9 @@ describe("canAccess — минимальные права из ТЗ", () => {
     }
   });
 
-  it("отдаёт управление пользователями только руководителю", () => {
+  it("отдаёт управление пользователями администратору и руководителю", () => {
     const withUsers = PORTAL_ROLES.filter((role) => canAccess(role, "users"));
-    expect(withUsers).toEqual(["head"]);
+    expect(withUsers).toEqual(["admin", "head"]);
   });
 });
 
@@ -105,7 +105,8 @@ describe("guards", () => {
     expect(isPortalRole("head")).toBe(true);
     expect(isPortalRole("okk")).toBe(true);
     expect(isPortalRole("marketolog")).toBe(true);
-    expect(isPortalRole("admin")).toBe(false);
+    expect(isPortalRole("admin")).toBe(true);
+    expect(isPortalRole("unknown_role")).toBe(false);
     expect(isPortalRole(null)).toBe(false);
     expect(isPortalPage("candidates")).toBe(true);
     expect(isPortalPage("users")).toBe(false);
