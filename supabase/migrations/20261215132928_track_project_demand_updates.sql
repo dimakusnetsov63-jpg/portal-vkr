@@ -1,6 +1,7 @@
 create table public.project_demand_updates(project text primary key, updated_at timestamptz not null, estimated boolean not null default false);
 alter table public.project_demand_updates enable row level security;
 create policy read_demand_updates on public.project_demand_updates for select to authenticated using(public.portal_has_project(project));
+revoke all on public.project_demand_updates from public, anon, authenticated;
 grant select on public.project_demand_updates to authenticated;
 create function public.track_project_demand_update() returns trigger language plpgsql security definer set search_path='' as $$
 declare p text; before_row jsonb; after_row jsonb;
