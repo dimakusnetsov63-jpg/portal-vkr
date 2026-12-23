@@ -10,7 +10,16 @@ import {
   invalidRange,
   comparePeriods,
   percent,
+  rankingTsv,
 } from "./lavkaAnalytics";
+
+it("копирует рейтинг в два столбца с долями от заданного итога", () => {
+  expect(rankingTsv([
+    { name: "Южный\tокруг", value: 2 },
+    { name: "Арбат", value: 1 },
+  ], 6)).toBe("Южный округ\t33,3%\nАрбат\t16,7%");
+  expect(rankingTsv([], 0)).toBe("");
+});
 
 const item = {
   key: "LPD-1",

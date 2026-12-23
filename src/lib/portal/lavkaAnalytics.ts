@@ -25,6 +25,17 @@ export const norm = (s: string) =>
     .trim();
 export const percent = (v: number, n: number) =>
   n ? ((v * 100) / n).toFixed(1).replace(".", ",") + "%" : "—";
+export function rankingTsv(
+  districts: { name: string; value: number }[],
+  denominator: number,
+) {
+  return districts
+    .map(({ name, value }) =>
+      [name.replace(/[\t\r\n]+/g, " "), percent(value, denominator)].join("\t"),
+    )
+    .join("\n");
+}
+
 export const unique = (rows: Row[]) =>
   new Set(rows.map((r) => r.key).filter(Boolean)).size;
 export const addressCount = (rows: Row[]) =>

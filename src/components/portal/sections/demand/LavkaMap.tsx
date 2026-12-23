@@ -6,7 +6,7 @@ import {
 } from "@/lib/portal/lavkaData";
 import {
   type Range, type Row, addressCount, comparePeriods, expand, groups,
-  inRange, invalidRange, norm, percent, schedule, unique,
+  inRange, invalidRange, norm, percent, rankingTsv, schedule, unique,
 } from "@/lib/portal/lavkaAnalytics";
 import shapes from "./lavkaDistricts.json";
 import { useAddressReads } from "../../context/AddressReads";
@@ -54,6 +54,44 @@ function csv(rows: string[][]) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
+function CopyRanking({ text }: { text: string }) {
+  const [status, setStatus] = useState<"idle" | "done" | "manual">("idle");
+  useEffect(() => {
+    if (status !== "done") return;
+    const timer = window.setTimeout(() => setStatus("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("done");
+    } catch {
+      setStatus("manual");
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={copy} disabled={!text} aria-live="polite">
+        {status === "done" ? "Скопировано" : "Скопировать районы и проценты"}
+      </button>
+      {status === "manual" && (
+        <label>
+          Браузер заблокировал копирование. Выделите текст и скопируйте вручную.
+          <textarea
+            readOnly
+            rows={5}
+            style={{ width: "100%" }}
+            value={text}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
 export function LavkaMap() {
   const reads = useAddressReads();
   const [records, setRecords] = useState<Snapshot[]>();
@@ -132,6 +170,7 @@ export function LavkaMap() {
   const max = Math.max(1, ...[...mapData.values()].map((g) => g.value));
   const keys = useMemo(() => unique(rows), [rows]);
   const denominator = byKey ? keys : rows.length;
+  const rankingText = useMemo(() => rankingTsv(districts, denominator), [districts, denominator]);
   const selected = useMemo(() => district
     ? rows.filter((r) => r.district === district)
     : rows, [district, rows]);
@@ -381,7 +420,10 @@ export function LavkaMap() {
               )}
             </section>
             <section>
-              <h3>Рейтинг районов и округов</h3>
+              <div className={css.line}>
+                <h3>Рейтинг районов и округов</h3>
+                <CopyRanking key={rankingText} text={rankingText} />
+              </div>
               {bars(rows, true)}
             </section>
           </div>
