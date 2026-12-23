@@ -173,6 +173,20 @@
 .days i {
   width: 19px;
 }
+.trend .rise { color: #06734c; }
+.trend .fall { color: #b52e35; }
+.trend .compared { background: #edf6ff; font-weight: 700; }
+.trend td:nth-child(2) { white-space: nowrap; }
+.page .trend :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  min-width: 120px;
+  max-width: 200px;
+  overflow-wrap: anywhere;
+}
+.trend td:first-child { background: white; }
+.trend th:first-child { z-index: 2; }
+
 .page table {
   width: 100%;
   border-collapse: separate;

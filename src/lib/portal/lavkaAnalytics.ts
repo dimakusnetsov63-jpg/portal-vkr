@@ -96,6 +96,25 @@ export function groups(rows: Row[], field: (r: Row) => string, byKey: boolean) {
 
 export type Range = [string, string];
 
+export function districtTrend(base: Row[], end: string, lag: number, byKey: boolean) {
+  if (!end) return null;
+  const dates = Array.from({ length: 8 }, (_, i) =>
+    new Date(Date.parse(end) + (i - 7) * 86400000).toISOString().slice(0, 10),
+  );
+  const windowRows = inRange(base, [dates[0], end]);
+  const recorded = new Set(windowRows.map(r => r.date));
+  const items = groups(windowRows, r => r.district, byKey).map(({ name, data }) => {
+    const counts = new Map(groups(data, r => r.date, byKey).map(g => [g.name, g.value]));
+    const values = dates.map(d => recorded.has(d) ? counts.get(d) ?? 0 : null);
+    const before = values[7 - lag];
+    const current = values[7];
+    const delta = before === null || current === null ? null : current - before;
+    return { name, values, before, current, delta };
+  });
+  items.sort((a, b) => Math.abs(b.delta ?? 0) - Math.abs(a.delta ?? 0));
+  return { dates, items };
+}
+
 export function invalidRange([start, end]: Range) {
   return Boolean(start && end && start > end);
 }

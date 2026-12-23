@@ -6,7 +6,7 @@ import {
 } from "@/lib/portal/lavkaData";
 import {
   type Range, type Row, addressCount, comparePeriods, expand, groups,
-  inRange, invalidRange, norm, percent, rankingTsv, schedule, unique,
+  districtTrend, inRange, invalidRange, norm, percent, rankingTsv, schedule, unique,
 } from "@/lib/portal/lavkaAnalytics";
 import shapes from "./lavkaDistricts.json";
 import { useAddressReads } from "../../context/AddressReads";
@@ -148,6 +148,10 @@ export function LavkaMap() {
     a.name.localeCompare(b.name),
   ), [rows, byKey]);
   const maxDay = Math.max(1, ...days.map(d => d.value));
+  const [lag, setLag] = useState(7);
+  const trendEnd = days.at(-1)?.name ?? "";
+  const trend = useMemo(() => districtTrend(base, trendEnd, lag, byKey),
+    [base, trendEnd, lag, byKey]);
   const districts = useMemo(() => groups(rows, (r) => r.district, byKey), [rows, byKey]);
   const popular = useMemo(() => districts.map(g => ({
     g, best: groups(g.data, schedule, byKey)[0],
@@ -377,6 +381,48 @@ export function LavkaMap() {
             <p role="status">
               За выбранный период нет записей. Выберите другой период или город.
             </p>
+          )}
+          {trend && (
+            <section className={css.trend}>
+              <div className={css.line}>
+                <h3>Динамика потребности по районам · {city}</h3>
+                <div>
+                  {option("К прошлой неделе", lag === 7, () => setLag(7))}
+                  {option("К предыдущему дню", lag === 1, () => setLag(1))}
+                </div>
+              </div>
+              <p>
+                {byKey ? "Уникальные LPD" : "Упоминания"} за {date(trendEnd)} относительно{" "}
+                {date(trend.dates[7 - lag])}. Последняя дата с данными в выбранном периоде
+                и семь дней до неё, включая даты за пределами периода.
+              </p>
+              <p>Прочерк — нет записей по городу за день. Ноль — по району нет значений при текущих фильтрах.</p>
+              {table(
+                ["Район / округ", "Изменение", ...trend.dates.slice().reverse().map(d =>
+                  new Date(d).toLocaleDateString("ru-RU", {
+                    weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC",
+                  }),
+                )],
+                trend.items.map(({ name, values, before, delta }) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>
+                      {delta === null ? "—" : delta === 0 ? "Без изменений" : (
+                        <strong className={delta > 0 ? css.rise : css.fall}>
+                          {delta > 0 ? "↑ +" : "↓ −"}{fmt(Math.abs(delta))}
+                          {before ? " (" + percent(Math.abs(delta), before) + ")" : " (с нуля)"}
+                        </strong>
+                      )}
+                    </td>
+                    {values.slice().reverse().map((v, i) => (
+                      <td key={trend.dates[7 - i]} className={i === 0 || i === lag ? css.compared : undefined}>
+                        {v === null ? "—" : fmt(v)}
+                      </td>
+                    ))}
+                  </tr>
+                )),
+              )}
+            </section>
           )}
           <div className={css.grid}>
             <section>

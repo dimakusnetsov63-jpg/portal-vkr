@@ -11,6 +11,7 @@ import {
   comparePeriods,
   percent,
   rankingTsv,
+  districtTrend,
 } from "./lavkaAnalytics";
 
 it("копирует рейтинг в два столбца с долями от заданного итога", () => {
@@ -42,6 +43,20 @@ const rows = expand(
     items: i === 3 ? [] : [item],
   })),
 );
+it("сравнивает одинаковые дни недели, отличает пропуск от нуля", () => {
+  const end = "2026-12-21";
+  const data = [rows[0], { ...rows[0], date: end, district: "Другой" }];
+  const result = districtTrend(data, end, 7, false)!;
+  expect(result.items.map(r => r.delta).sort()).toEqual([-1, 1]);
+  expect(result.items[0].values[1]).toBeNull();
+  expect(districtTrend(data, end, 1, false)?.items[0].delta).toBeNull();
+  expect(districtTrend([], "", 7, false)).toBeNull();
+});
+it("считает уникальные LPD внутри каждого дня", () => {
+  const data = [rows[0], rows[1], rows[1]];
+  expect(districtTrend(data, rows[1].date, 1, true)?.items[0].delta).toBe(0);
+  expect(districtTrend(data, rows[1].date, 1, false)?.items[0].delta).toBe(1);
+});
 it("includes both boundaries and allows one or no limits", () => {
   expect(inRange(rows, [rows[1].date, rows[2].date])).toEqual(rows.slice(1, 3));
   expect(inRange(rows, ["", rows[0].date])).toEqual([rows[0]]);
