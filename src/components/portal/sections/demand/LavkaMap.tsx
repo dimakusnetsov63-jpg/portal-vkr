@@ -92,6 +92,62 @@ function CopyRanking({ text }: { text: string }) {
   );
 }
 
+function TrendChart({ trend, lag, selected, onSelect }: {
+  trend: NonNullable<ReturnType<typeof districtTrend>>;
+  lag: number;
+  selected: string;
+  onSelect: (name: string) => void;
+}) {
+  const item = trend.items.find(r => r.name === selected) ?? trend.items[0];
+  if (!item) return null;
+  const step = Math.max(1, Math.ceil(Math.max(...item.values.map(v => v ?? 0)) / 4));
+  const x = (i: number) => 80 + 110 * i;
+  const y = (v: number) => 260 - v * 52 / step;
+  return (
+    <>
+      <div className={css.line}>
+        <select aria-label="Район на графике" style={{ maxWidth: "100%" }}
+          value={item.name} onChange={e => onSelect(e.target.value)}>
+          {trend.items.slice().sort((a, b) => a.name.localeCompare(b.name, "ru"))
+            .map(r => <option key={r.name}>{r.name}</option>)}
+        </select>
+        <strong className={item.delta ? item.delta > 0 ? css.rise : css.fall : undefined}>
+          {item.delta === null ? "Нет данных для сравнения" : !item.delta ? "Без изменений" :
+            (item.delta > 0 ? "↑ +" : "↓ −") + fmt(Math.abs(item.delta)) +
+            (item.before ? " (" + percent(Math.abs(item.delta), item.before) + ")" : " (с нуля)")}
+        </strong>
+      </div>
+      <div className={css.scroll}>
+        <svg viewBox="0 0 920 320" style={{ minWidth: 650, maxWidth: 1180, margin: "auto" }}
+          role="img" aria-label={item.name + ". " + trend.dates.map((d,i) =>
+            date(d) + " — " + (item.values[i] ?? "нет данных")).join(", ")}>
+          {[7 - lag, 7].map(i => <rect key={i} x={x(i)-44} y={12} width={88} height={300} rx={10} fill="#edf6ff" />)}
+          {[0,1,2,3,4].map(t => (
+            <g key={t}>
+              <line x1={55} x2={900} y1={y(t*step)} y2={y(t*step)} stroke="#dbe5f0" />
+              <text x={45} y={y(t*step)+5} textAnchor="end" fill="#526984">{fmt(t*step)}</text>
+            </g>
+          ))}
+          {item.values.map((v,i) => {
+            const prev = item.values[i-1];
+            return (
+              <g key={trend.dates[i]} textAnchor="middle" fill="#163456">
+                {v !== null && prev != null && <line x1={x(i-1)} x2={x(i)}
+                  y1={y(prev)} y2={y(v)} stroke="#0866ca" strokeWidth={3} />}
+                {v !== null && <circle cx={x(i)} cy={y(v)} r={5} fill="#0866ca" />}
+                <text x={x(i)} y={v === null ? 240 : y(v)-14} fontWeight={700}>{v ?? "—"}</text>
+                <text x={x(i)} y={294}>{new Date(trend.dates[i]).toLocaleDateString("ru-RU", {
+                  weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC",
+                })}</text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </>
+  );
+}
+
 export function LavkaMap() {
   const reads = useAddressReads();
   const [records, setRecords] = useState<Snapshot[]>();
@@ -149,6 +205,8 @@ export function LavkaMap() {
   ), [rows, byKey]);
   const maxDay = Math.max(1, ...days.map(d => d.value));
   const [lag, setLag] = useState(7);
+  const [chart, setChart] = useState(false);
+  const [chartDistrict, setChartDistrict] = useState("");
   const trendEnd = days.at(-1)?.name ?? "";
   const trend = useMemo(() => districtTrend(base, trendEnd, lag, byKey),
     [base, trendEnd, lag, byKey]);
@@ -386,6 +444,10 @@ export function LavkaMap() {
             <section className={css.trend}>
               <div className={css.line}>
                 <h3>Динамика потребности по районам · {city}</h3>
+                <div role="group" aria-label="Вид динамики">
+                  {option("Таблица", !chart, () => setChart(false))}
+                  {option("График", chart, () => setChart(true))}
+                </div>
                 <div>
                   {option("К прошлой неделе", lag === 7, () => setLag(7))}
                   {option("К предыдущему дню", lag === 1, () => setLag(1))}
@@ -397,7 +459,8 @@ export function LavkaMap() {
                 и семь дней до неё, включая даты за пределами периода.
               </p>
               <p>Прочерк — нет записей по городу за день. Ноль — по району нет значений при текущих фильтрах.</p>
-              {table(
+              {chart ? <TrendChart trend={trend} lag={lag} selected={chartDistrict || district}
+                onSelect={setChartDistrict} /> : table(
                 ["Район / округ", "Изменение", ...trend.dates.slice().reverse().map(d =>
                   new Date(d).toLocaleDateString("ru-RU", {
                     weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC",
@@ -405,7 +468,8 @@ export function LavkaMap() {
                 )],
                 trend.items.map(({ name, values, before, delta }) => (
                   <tr key={name}>
-                    <td>{name}</td>
+                    <td><button type="button" title="Открыть график района"
+                      onClick={() => { setChartDistrict(name); setChart(true); }}>{name}</button></td>
                     <td>
                       {delta === null ? "—" : delta === 0 ? "Без изменений" : (
                         <strong className={delta > 0 ? css.rise : css.fall}>
