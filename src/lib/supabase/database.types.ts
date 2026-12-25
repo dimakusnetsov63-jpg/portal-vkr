@@ -1644,6 +1644,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      lavka_forecast_data: {
+        Args: { archive?: number; lead_days?: number }
+        Returns: Json
+      }
       portal_address_read_snapshot: {
         Args: { p_scope: string; p_day?: string; p_known?: string }
         Returns: Json

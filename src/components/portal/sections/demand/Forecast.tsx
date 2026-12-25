@@ -1,0 +1,607 @@
+import { useEffect, useState, useMemo } from "react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  type Data,
+  type Point,
+  aggregate,
+  prepare,
+  mean,
+  valid,
+  metrics,
+  change,
+  move,
+  diff,
+} from "@/lib/portal/forecast";
+import { ForecastChart, excel, fmt, stamp } from "./ForecastChart";
+import css from "./Forecast.module.css";
+import style from "./LavkaMap.module.css";
+const leads = [1, 3, 7, 14, 30];
+const labels = ["Регион", "Город", "Округ", "Район", "Адрес", "Должность"];
+function tags(p: Point) {
+  const [, city, district, area, address, job] = p;
+  return [
+    city === "Москва" ? "Москва и МО" : "Санкт-Петербург и ЛО",
+    city,
+    area === "oblast"
+      ? district
+      : address.match(
+          /(?:ЦАО|САО|СВАО|ВАО|ЮВАО|ЮАО|ЮЗАО|ЗАО|СЗАО|ТиНАО|ЗелАО)/u,
+        )?.[0] || "Город",
+    district,
+    address,
+    job || "Не указана",
+  ];
+}
+function group(points: Point[], key: (p: Point) => string) {
+  const map = new Map<string, Point[]>();
+  for (const p of points) {
+    const name = key(p);
+    if (!map.has(name)) map.set(name, []);
+    map.get(name)!.push(p);
+  }
+  return [...map];
+}
+const pct = (v: number | null) => (v === null ? "—" : fmt(v) + "%");
+const seq = (n: number, d: string) =>
+  Array.from({ length: n }, (_, i) => move(d, i + 1 - n));
+export default function Forecast() {
+  const [archive, A] = useState(0),
+    [lag, L] = useState(7),
+    [mode, M] = useState("Актуальный");
+  const [result, R] = useState<{ key: string; data?: Data }>();
+  const key = archive + "-" + lag;
+  useEffect(() => {
+    const ctrl = new AbortController();
+    createClient()
+      .rpc("lavka_forecast_data", {
+        archive: archive || undefined,
+        lead_days: lag,
+      })
+      .abortSignal(ctrl.signal)
+      .then(({ data, error }) => {
+        if (!ctrl.signal.aborted)
+          R({ key, data: error ? undefined : (data as unknown as Data) });
+      });
+    return () => ctrl.abort();
+  }, [archive, lag, key]);
+  const data = result?.key === key ? result.data : undefined;
+  return (
+    <div className={style.page}>
+      <section>
+        <h2>Прогнозирование потребности</h2>
+        <div className={css.tools}>
+          <b>Яндекс Лавка</b>
+          {["Актуальный", "Архив", "Фиксированный горизонт"].map((m) => (
+            <button
+              key={m}
+              aria-pressed={mode === m}
+              onClick={() => {
+                M(m);
+                A(m === "Архив" ? (data?.runs?.[0]?.[0] ?? 0) : 0);
+              }}
+            >
+              {m}
+            </button>
+          ))}
+          {mode === "Архив" && (
+            <select
+              aria-label="Выпуск"
+              value={archive}
+              onChange={(e) => A(+e.target.value)}
+            >
+              {data?.runs?.map(([id, , , created]) => (
+                <option key={id} value={id}>
+                  {new Date(created).toLocaleString("ru-RU", {
+                    timeZone: "Europe/Moscow",
+                  })}{" "}
+                  МСК
+                </option>
+              ))}
+            </select>
+          )}
+          <label>
+            До факта{" "}
+            <select value={lag} onChange={(e) => L(+e.target.value)}>
+              {leads.map((d) => (
+                <option key={d} value={d}>
+                  {d} д.
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </section>
+      {result?.key !== key ? (
+        <p role="status">Загружаем прогноз…</p>
+      ) : !data ? (
+        <p role="alert">
+          Не удалось загрузить прогноз. Проверьте подключение и доступ.
+        </p>
+      ) : !data.points?.length ? (
+        <p>Нет доступных выгрузок Лавки или нет прав на данные.</p>
+      ) : null}
+      <Report data={data} archive={archive} lag={lag} mode={mode} />
+    </div>
+  );
+}
+function Report({
+  data,
+  archive,
+  lag,
+  mode,
+}: {
+  data?: Data;
+  archive: number;
+  lag: number;
+  mode: string;
+}) {
+  const [filters, F] = useState<string[][]>(labels.map(() => []));
+  const [history, B] = useState(30),
+    [future, N] = useState(14),
+    [unit, U] = useState("День"),
+    [level, I] = useState(80);
+  const [query, Q] = useState(""),
+    [sort, S] = useState(4),
+    [sign, D] = useState(-1),
+    [floor, T] = useState(0),
+    [expanded, E] = useState("");
+  const [period, W] = useState(30),
+    [from, From] = useState(""),
+    [to, To] = useState("");
+  const [today] = useState(() => new Date(Date.now() + 10800000).toISOString().slice(0, 10));
+  const run = data?.runs?.find((r) => r[0] === archive) ?? data?.runs?.[0];
+  const calculator = useMemo(
+    () => (data?.points?.length && run ? prepare(data, run, level) : null),
+    [data, run, level],
+  );
+  if (!calculator || !run || !data) return null;
+  const build = calculator;
+  const [, issue, cutoff, , version] = run;
+  const options: string[][] = [];
+  let points = data.points;
+  labels.forEach((_, i) => {
+    options.push(
+      [...new Set(points.map((p) => tags(p)[i]))].sort((a, b) =>
+        a.localeCompare(b, "ru"),
+      ),
+    );
+    if (filters[i].length)
+      points = points.filter((p) => filters[i].includes(tags(p)[i]));
+  });
+  function select(i: number, v: string[]) {
+    F(filters.map((f, j) => (j < i ? f : j === i ? v : [])));
+    E("");
+  }
+  const cal = build(points);
+  const chart = seq(history + future, move(issue, future)).map((d) =>
+    cal.row(
+      d,
+      mode === "Архив"
+        ? 0
+        : mode === "Фиксированный горизонт" || d <= issue
+          ? lag
+          : 0,
+    ),
+  );
+  const days = seq(30, cutoff).map(cal.actual).filter(valid);
+  const active = points.filter((p) => build([p]).actual(cutoff));
+  const current = cal.actual(cutoff);
+  const forecast = (n: number) => cal.row(move(issue, n)).forecast;
+  const next = forecast(7);
+  const last = data.runs[0][1];
+  const end = to || last,
+    start = from || move(end, 1 - period);
+  const assessment = seq(90, last).filter((d) => d >= start && d <= end);
+  const scale = mean(
+    seq(90, move(start, -1)).flatMap((d) => {
+      const a = cal.actual(d),
+        b = cal.actual(move(d, -7));
+      return a !== null && b !== null ? [Math.abs(a - b)] : [];
+    }),
+  );
+  const scores = leads.map((h) => [
+    h,
+    ...metrics(
+      assessment.map((d) => cal.row(d, h)),
+      scale,
+    ),
+  ]);
+  const accuracy = scores.find((s) => s[0] === lag)![2];
+  function describe([name, ps]: [string, Point[]]) {
+    const sub = build(ps);
+    const now = sub.actual(cutoff),
+      h = leads.map((n) => sub.row(move(issue, n))),
+      week = h[2];
+    const delta =
+      now === null || week.forecast === null ? null : week.forecast - now;
+    const acc = metrics(
+      assessment.map((d) => sub.row(d, 7)),
+      null,
+    )[1];
+    const values = [
+      now,
+      ...h.map((r) => r.forecast),
+      delta,
+      change(week.forecast, now),
+      week.low,
+      week.high,
+      acc,
+      new Set(ps.filter((p) => build([p]).actual(cutoff)).map((p) => p[6]))
+        .size,
+    ];
+    return { name, ps, values, delta };
+  }
+  const districts = group(points, (p) => p[1] + " · " + p[2]).map(describe);
+  const ranked = districts
+    .filter((g) => g.delta !== null)
+    .sort((a, b) => b.delta! - a.delta!);
+  const up = ranked.filter((g) => g.delta! > 0),
+    down = ranked.filter((g) => g.delta! < 0).reverse();
+  const list = districts
+    .filter(
+      (g) =>
+        g.name.toLowerCase().includes(query.toLowerCase()) &&
+        (!floor || Math.abs(g.delta ?? 0) >= floor),
+    )
+    .sort(
+      (a, b) =>
+        sign *
+        (sort === 0
+          ? a.name.localeCompare(b.name, "ru")
+          : (a.values[sort - 1] ?? -Infinity) -
+            (b.values[sort - 1] ?? -Infinity)),
+    );
+  const headers = [
+    "Территория",
+    "Факт",
+    "+1",
+    "+3",
+    "+7",
+    "+14",
+    "+30",
+    "Δ 7 д.",
+    "Δ %",
+    "Низ 7 д.",
+    "Верх 7 д.",
+    "Точность 7 д. %",
+    "Активные адреса",
+  ];
+  const max = chart
+    .filter((r) => r.date > issue)
+    .map((r) => r.forecast)
+    .filter(valid);
+  const cards = [
+    ["Факт · " + stamp(cutoff), fmt(current)],
+    ["+1 день", fmt(forecast(1))],
+    ["+7 дней", fmt(next)],
+    ["+14 дней", fmt(forecast(14))],
+    ["Изменение за 7 д.", pct(change(next, current))],
+    ["Среднее · 30 д.", fmt(mean(days))],
+    ["Пик прогноза", fmt(max.length ? Math.max(...max) : null)],
+    ["Точность · " + lag + " д.", pct(accuracy)],
+    ["Активные адреса", new Set(active.map((p) => p[6])).size],
+    ["Районы роста", up.length],
+  ];
+  function focus(ps: Point[]) {
+    F([
+      [...new Set(ps.map((p) => tags(p)[0]))],
+      [ps[0][1]],
+      [],
+      [ps[0][2]],
+      ps.length === 1 ? [ps[0][4]] : [],
+      [],
+    ]);
+    document
+      .getElementById("forecast-plot")
+      ?.scrollIntoView({ block: "center" });
+  }
+  function render(g: ReturnType<typeof describe>, child = false) {
+    return (
+      <tr key={(child ? "a" : "d") + g.name}>
+        <td>
+          {!child && (
+            <button
+              aria-label={"Адреса " + g.name}
+              onClick={() => E(expanded === g.name ? "" : g.name)}
+            >
+              {expanded === g.name ? "−" : "+"}
+            </button>
+          )}{" "}
+          <button onClick={() => focus(g.ps)}>{g.name}</button>
+        </td>
+        {g.values.map((v, i) => (
+          <td
+            key={i}
+            style={{
+              color:
+                [6, 7].includes(i) && v
+                  ? v > 0
+                    ? "#04734e"
+                    : "#b62436"
+                  : undefined,
+            }}
+          >
+            {fmt(v)}
+          </td>
+        ))}
+      </tr>
+    );
+  }
+  return (
+    <>
+      <section>
+        <div className={css.tools}>
+          {labels.map((label, i) => (
+            <details key={label} className={css.filter}>
+              <summary>
+                {label} · {filters[i].length || "Все"}
+              </summary>
+              <div>
+                <button onClick={() => select(i, [])}>Все</button>
+                {options[i].map((v) => (
+                  <label key={v}>
+                    <input
+                      type="checkbox"
+                      checked={filters[i].includes(v)}
+                      onChange={(e) =>
+                        select(
+                          i,
+                          e.target.checked
+                            ? [...filters[i], v]
+                            : filters[i].filter((x) => x !== v),
+                        )
+                      }
+                    />
+                    {v}
+                  </label>
+                ))}
+              </div>
+            </details>
+          ))}
+          <button onClick={() => select(0, [])}>Сбросить выбор</button>
+        </div>
+        <div className={css.tools}>
+          <label>
+            История{" "}
+            <select value={history} onChange={(e) => B(+e.target.value)}>
+              {[7, 14, 30, 60, 90, 180, 365].map((n) => (
+                <option key={n} value={n}>
+                  {n} д.
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Вперёд{" "}
+            <select value={future} onChange={(e) => N(+e.target.value)}>
+              {leads.map((n) => (
+                <option key={n} value={n}>
+                  {n} д.
+                </option>
+              ))}
+            </select>
+          </label>
+          <select
+            aria-label="Детализация"
+            value={unit}
+            onChange={(e) => U(e.target.value)}
+          >
+            {["День", "Неделя", "Месяц"].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          {[80, 95].map((n) => (
+            <button key={n} aria-pressed={level === n} onClick={() => I(n)}>
+              {n}%
+            </button>
+          ))}
+        </div>
+        <p>
+          Выпуск {stamp(issue)} · Данные по {stamp(cutoff)} · {points.length}{" "}
+          сочетаний адресов и должностей. Показатели +1…+30 отсчитываются от
+          выпуска.
+        </p>
+        {(days.length < 30 || diff(issue, cutoff) > 0) && (
+          <div className={css.warn}>
+            Повышенная неопределённость. За 30 дней подтверждено {days.length}{" "}
+            дат. Отставание на дату выпуска — {diff(issue, cutoff)} д. Пропуски
+            исключены из среднего и оценки.
+          </div>
+        )}
+      </section>
+      <div className={style.stats}>
+        {cards.map(([name, value]) => (
+          <section key={name}>
+            <small>{name}</small>
+            <strong style={{ display: "block" }}>{value}</strong>
+          </section>
+        ))}
+      </div>
+      <div id="forecast-plot">
+        <ForecastChart
+          rows={aggregate(chart, unit)}
+          today={today}
+          level={level}
+        />
+      </div>
+      <section>
+        <h3>Прогноз по районам</h3>
+        <div className={css.tools}>
+          <input
+            placeholder="Поиск района"
+            value={query}
+            onChange={(e) => Q(e.target.value)}
+          />
+          <label>
+            Изменение от{" "}
+            <input
+              type="number"
+              min={0}
+              style={{ width: 80 }}
+              value={floor}
+              onChange={(e) => T(+e.target.value)}
+            />{" "}
+            чел.
+          </label>
+          <button
+            onClick={() =>
+              excel(
+                [headers, ...list.map((g) => [g.name, ...g.values])],
+                "Районы",
+              )
+            }
+          >
+            Excel
+          </button>
+        </div>
+        <div className={style.scroll}>
+          <table>
+            <thead>
+              <tr>
+                {headers.map((h, i) => (
+                  <th key={h}>
+                    <button
+                      onClick={() => {
+                        S(i);
+                        D(i === sort ? -sign : -1);
+                      }}
+                    >
+                      {h}
+                      {i === sort ? (sign > 0 ? " ↑" : " ↓") : ""}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.flatMap((g) => [
+                render(g),
+                ...(expanded === g.name
+                  ? group(g.ps, (p) => p[4]).map((pair) =>
+                      render(describe(pair), true),
+                    )
+                  : []),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <div className={style.grid}>
+        {[up, down].map((gs, i) => (
+          <section key={i}>
+            <h3>{i ? "Ожидаемое снижение" : "Точки роста потребности"}</h3>
+            {gs.length
+              ? gs.slice(0, 6).map((g) => (
+                  <p key={g.name}>
+                    <button onClick={() => focus(g.ps)}>{g.name}</button>{" "}
+                    {fmt(g.values[0])} → {fmt(g.values[3])} · {pct(g.values[7])}
+                  </p>
+                ))
+              : "Нет сопоставимых изменений"}
+          </section>
+        ))}
+      </div>
+      <section>
+        <h3>Точность рабочих прогнозов</h3>
+        <div className={css.tools}>
+          <select
+            aria-label="Период оценки"
+            value={period}
+            onChange={(e) => {
+              W(+e.target.value);
+              From("");
+              To("");
+            }}
+          >
+            {[7, 14, 30, 60, 90].map((n) => (
+              <option value={n} key={n}>
+                {n} д.
+              </option>
+            ))}
+          </select>
+          {[from, to].map((v, i) => (
+            <input
+              key={i}
+              aria-label={i ? "По" : "С"}
+              type="date"
+              min={move(last, -89)}
+              max={last}
+              value={v}
+              onChange={(e) => (i ? To : From)(e.target.value)}
+            />
+          ))}
+        </div>
+        {accuracy === null && (
+          <p>
+            Пока недостаточно совпадений факта и сохранённого прогноза для
+            оценки точности.
+          </p>
+        )}
+        <div className={style.scroll}>
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Горизонт, д.",
+                  "Дат",
+                  "Точность %",
+                  "MAE",
+                  "RMSE",
+                  "WAPE %",
+                  "Bias %",
+                  "MASE",
+                  "Покрытие %",
+                ].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {scores.map((s) => (
+                <tr key={s[0]}>
+                  {s.map((v, i) => (
+                    <td key={i}>{fmt(v)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h3>Вывод на 7 дней</h3>
+        <p>
+          {current === null || next === null
+            ? "Недостаточно данных для сравнения."
+            : "По выбранным территориям ожидается " +
+              (next > current
+                ? "рост"
+                : next < current
+                  ? "снижение"
+                  : "сохранение уровня") +
+              " с " +
+              current +
+              " до " +
+              next +
+              " позиций. Районов с ростом — " +
+              up.length +
+              ", со снижением — " +
+              down.length +
+              "."}
+        </p>
+        <p>
+          Модель {version} учитывает уровень спроса, среднее, тренд, день недели
+          и движение LPD. Распределение по адресам зависит от недавней
+          активности. Диапазон рассчитан по прошлым ошибкам города и распределён
+          по адресам. Его покрытие для отдельных районов пока не подтверждено.
+        </p>
+        <p>
+          Факт — уникальные LPD за день по выгрузкам. В недельном и месячном
+          виде показано среднее по доступным дням. В фиксированном режиме график
+          показывает только выпуски за выбранное число дней до даты. Таблица и
+          карточки относятся к выбранному выпуску.
+        </p>
+      </section>
+    </>
+  );
+}
