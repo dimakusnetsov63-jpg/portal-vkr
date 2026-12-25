@@ -13,6 +13,8 @@ import {
   diff,
 } from "@/lib/portal/forecast";
 import { ForecastChart, excel, fmt, stamp } from "./ForecastChart";
+import { locationFor } from "@/lib/portal/forecastGeo";
+import { calibrate, quality } from "@/lib/portal/forecastChecks";
 import css from "./Forecast.module.css";
 import style from "./LavkaMap.module.css";
 const leads = [1, 3, 7, 14, 30];
@@ -22,11 +24,7 @@ function tags(p: Point) {
   return [
     city === "Москва" ? "Москва и МО" : "Санкт-Петербург и ЛО",
     city,
-    area === "oblast"
-      ? district
-      : address.match(
-          /(?:ЦАО|САО|СВАО|ВАО|ЮВАО|ЮАО|ЮЗАО|ЗАО|СЗАО|ТиНАО|ЗелАО)/u,
-        )?.[0] || "Город",
+    locationFor(city, district, area)[0],
     district,
     address,
     job || "Не указана",
@@ -64,7 +62,16 @@ export default function Forecast() {
       });
     return () => ctrl.abort();
   }, [archive, lag, key]);
-  const data = result?.key === key ? result.data : undefined;
+  const data = useMemo(() => {
+    if (result?.key !== key || !result.data?.points)
+      return result?.key === key ? result?.data : undefined;
+    const points = result.data.points.map((p): Point => {
+      const copy: Point = [...p];
+      copy[2] = locationFor(p[1], p[2], p[3])[1];
+      return copy;
+    });
+    return { ...result.data, points };
+  }, [key, result]);
   return (
     <div className={style.page}>
       <section>
@@ -148,7 +155,27 @@ function Report({
   const [period, W] = useState(30),
     [from, From] = useState(""),
     [to, To] = useState("");
-  const [today] = useState(() => new Date(Date.now() + 10800000).toISOString().slice(0, 10));
+  const [today] = useState(() =>
+    new Date(Date.now() + 10800000).toISOString().slice(0, 10),
+  );
+  const [files, setFiles] = useState<
+    [string, string, string, number][] | null
+  >();
+  useEffect(() => {
+    const ctrl = new AbortController();
+    createClient()
+      .rpc("lavka_file_checks", {})
+      .abortSignal(ctrl.signal)
+      .then(({ data, error }) => {
+        if (!ctrl.signal.aborted)
+          setFiles(
+            error
+              ? null
+              : (data as unknown as [string, string, string, number][]),
+          );
+      });
+    return () => ctrl.abort();
+  }, []);
   const run = data?.runs?.find((r) => r[0] === archive) ?? data?.runs?.[0];
   const calculator = useMemo(
     () => (data?.points?.length && run ? prepare(data, run, level) : null),
@@ -173,6 +200,18 @@ function Report({
     E("");
   }
   const cal = build(points);
+  const issues = quality(
+    issue,
+    cal.actual,
+    (d) =>
+      new Set(points.filter((p) => build([p]).actual(d)).map((p) => p[6])).size,
+  );
+  const warnings = files?.filter(
+    (f) => !filters[1].length || filters[1].includes(f[1]),
+  );
+  const unassigned = points.filter(
+    (p) => tags(p)[2] === "Требует привязки",
+  ).length;
   const chart = seq(history + future, move(issue, future)).map((d) =>
     cal.row(
       d,
@@ -229,7 +268,16 @@ function Report({
       new Set(ps.filter((p) => build([p]).actual(cutoff)).map((p) => p[6]))
         .size,
     ];
-    return { name, ps, values, delta };
+    const probability =
+      mode === "Архив" || cutoff !== issue
+        ? null
+        : calibrate(
+            seq(90, issue).map((d) => sub.row(d, 7)),
+            sub.actual,
+            delta,
+            issue,
+          );
+    return { name, ps, values, delta, probability };
   }
   const districts = group(points, (p) => p[1] + " · " + p[2]).map(describe);
   const ranked = districts
@@ -409,6 +457,37 @@ function Report({
           </div>
         )}
       </section>
+      <section>
+        <details>
+          <summary style={{ cursor: "pointer" }}>
+            Контроль качества · {issues.length} сигналов по выборке · требуют
+            привязки {unassigned}
+          </summary>
+          <p>
+            Проверка за 30 дней до выпуска. Пропуски исключаются из расчёта.
+            Выбросы сохранены.
+          </p>
+          <div className={style.scroll}>
+            {issues.map((v) => (
+              <p key={v}>{v}</p>
+            ))}
+          </div>
+          <h3>Выгрузки по городам за последние 90 дней</h3>
+          <div className={style.scroll}>
+            {files === null
+              ? "Ошибка проверки"
+              : !files
+                ? "Проверяем…"
+                : warnings?.length
+                  ? warnings.map(([d, c, s, n]) => (
+                      <p key={d + c + s}>
+                        {stamp(d)} · {c} · {s} — {n}
+                      </p>
+                    ))
+                  : "Замечаний нет"}
+          </div>
+        </details>
+      </section>
       <div className={style.stats}>
         {cards.map(([name, value]) => (
           <section key={name}>
@@ -495,6 +574,19 @@ function Report({
                   <p key={g.name}>
                     <button onClick={() => focus(g.ps)}>{g.name}</button>{" "}
                     {fmt(g.values[0])} → {fmt(g.values[3])} · {pct(g.values[7])}
+                    <br />
+                    <small>
+                      {g.probability
+                        ? "Вероятность " +
+                          (i ? "снижения" : "роста") +
+                          " " +
+                          pct(g.probability.p) +
+                          " · " +
+                          g.probability.n +
+                          " дат · Brier " +
+                          fmt(g.probability.brier)
+                        : "Вероятность не оценена"}
+                    </small>
                   </p>
                 ))
               : "Нет сопоставимых изменений"}
@@ -590,10 +682,17 @@ function Report({
               "."}
         </p>
         <p>
-          Модель {version} учитывает уровень спроса, среднее, тренд, день недели
-          и движение LPD. Распределение по адресам зависит от недавней
-          активности. Диапазон рассчитан по прошлым ошибкам города и распределён
-          по адресам. Его покрытие для отдельных районов пока не подтверждено.
+          {version === "ml-calendar-2"
+            ? "Ансамбль CatBoost, SARIMAX, ETS и двух базовых моделей. Учитываются праздники и переносы выходных."
+            : "Базовый расчёт по уровню спроса, тренду, дню недели и движению LPD."}{" "}
+          Распределение по адресам зависит от недавней активности. Диапазон
+          рассчитан по прошлым ошибкам города и распределён по адресам. Его
+          покрытие для отдельных районов пока не подтверждено.
+        </p>
+        <p>
+          Вероятность показывается для актуального выпуска при наличии факта за
+          день выпуска и минимум 20 сопоставимых семидневных прогнозов за 90
+          дней. Brier оценивает ошибку вероятности. Меньше — лучше.
         </p>
         <p>
           Факт — уникальные LPD за день по выгрузкам. В недельном и месячном

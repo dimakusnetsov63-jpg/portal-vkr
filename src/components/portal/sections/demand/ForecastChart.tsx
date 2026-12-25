@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { type Row, change, valid } from "@/lib/portal/forecast";
 import css from "./Forecast.module.css";
+import { holiday, nonWorking } from "@/lib/portal/forecastChecks";
 export const fmt = (n: number | null) =>
   n == null ? "—" : n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 export const stamp = (d: string) =>
@@ -160,17 +161,16 @@ export function ForecastChart({
               u = x(i);
             return (
               <g key={d.date}>
-                {data.length > 1 &&
-                  [0, 6].includes(new Date(d.date).getUTCDay()) && (
-                    <rect
-                      x={u - w / 2}
-                      y={36}
-                      width={w}
-                      height={256}
-                      fill="#8397b3"
-                      opacity=".08"
-                    />
-                  )}
+                {data.length > 1 && nonWorking(d.date) && (
+                  <rect
+                    x={u - w / 2}
+                    y={36}
+                    width={w}
+                    height={256}
+                    fill={holiday(d.date) ? "#e59b20" : "#8397b3"}
+                    opacity={holiday(d.date) ? ".17" : ".08"}
+                  />
+                )}
                 {i % Math.ceil(data.length / 12) === 0 && (
                   <text x={u} y={318} textAnchor="middle">
                     {stamp(d.date).slice(0, 5)}
@@ -291,9 +291,9 @@ export function ForecastChart({
               timeZone: "UTC",
             })}
           </b>{" "}
-          · Факт {fmt(r.actual)} · Прогноз {fmt(r.forecast)} · Диапазон{" "}
-          {fmt(r.low)} – {fmt(r.high)} · Выпуск {stamp(r.issued)} · Горизонт{" "}
-          {fmt(r.horizon)} д.
+          {holiday(r.date)} · Факт {fmt(r.actual)} · Прогноз {fmt(r.forecast)} ·
+          Диапазон {fmt(r.low)} – {fmt(r.high)} · Выпуск {stamp(r.issued)} ·
+          Горизонт {fmt(r.horizon)} д.
           {r.actual !== null && r.forecast !== null && (
             <>
               {" "}

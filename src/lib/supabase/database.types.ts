@@ -1644,6 +1644,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      lavka_file_checks: {
+        Args: Record<never, never>
+        Returns: Json
+      }
       lavka_forecast_data: {
         Args: { archive?: number; lead_days?: number }
         Returns: Json
