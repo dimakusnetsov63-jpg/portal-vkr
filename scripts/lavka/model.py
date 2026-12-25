@@ -51,6 +51,24 @@ def predict(values, start, steps):
     return forecasts.clip(0)
 
 
+def select_weights(folds, horizon):
+    """Keep entire target dates together. Never tune on the gate window."""
+    baseline = np.array([0., 0., 0., 0., 1.])
+    exact = [(target, err) for target, h, err in folds if h == horizon]
+    if len(exact) < 10:
+        return baseline
+    gate = sorted(exact, key=lambda x: x[0])[-5:]
+    # All training outcomes must be known by the first validation origin.
+    pool = [(h, err) for target, h, err in folds if target <= gate[0][0]-horizon]
+    if len(pool) < 20:
+        return baseline
+    errors = np.stack([e for _, e in sorted(pool, key=lambda x: abs(x[0]-horizon))[:30]])
+    scores = 1/(1+np.mean(abs(errors), axis=0))
+    weights = scores/scores.sum()
+    validation = np.stack([e for _, e in gate])
+    return weights if np.abs(validation @ weights).sum() < np.abs(validation[:, -1]).sum() else baseline
+
+
 def train(series, issued):
     obs = {date.fromisoformat(r["d"]): r["n"] for r in series}
     first, last = min(obs), max(obs)
@@ -60,23 +78,23 @@ def train(series, issued):
     first = max(first, last - 364*DAY)
     values = np.array([obs.get(first+i*DAY, np.nan) for i in range((last-first).days+1)], dtype=float)
     steps = 30+gap
+    confirmed = {date.fromisoformat(r["d"]) for r in series if r.get("verified")}
     folds = []
-    for end in range(max(28, len(values)-56), len(values), 2):
+    for end in range(max(28, len(values)-90), len(values)) if confirmed else []:
         if not np.isfinite(values[end-1]) or np.isfinite(values[:end]).sum() < 24:
             continue
         size = min(steps, len(values)-end)
         y = values[end:end+size]
         preds = predict(values[:end], first, size)
-        folds.extend((h+1, preds[h]-a) for h, a in enumerate(y) if np.isfinite(a))
-    if len(folds) < 20:
-        raise ValueError("Not enough walk-forward errors")
+        folds.extend((end+h, h+1, preds[h]-a) for h, a in enumerate(y)
+                     if np.isfinite(a) and first+(end+h)*DAY in confirmed)
     result = []
     for i, pred in enumerate(predict(values, first, steps)[gap:]):
-        residual = np.stack([e for h,e in sorted(folds,key=lambda f:abs(f[0]-i-1-gap))[:30]])
-        scores = 1/(1+np.mean(abs(residual), axis=0))
-        weights = scores/scores.sum()
+        horizon = i+1+gap
+        weights = select_weights(folds, horizon)
+        errors = [-float(e@weights) for _, h, e in folds if h == horizon]
         result.append(dict(h=i+1, center=float(pred@weights), weights=weights.tolist(),
-                           errors=(-residual@weights).tolist(), components=pred.tolist()))
+                           errors=errors, components=pred.tolist()))
     return result
 
 

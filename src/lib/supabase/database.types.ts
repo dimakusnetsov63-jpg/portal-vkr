@@ -1644,6 +1644,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      lavka_confirm_total: {
+        Args: {batch:number;town:string;d:string;control_total:number}
+        Returns: boolean
+      }
       lavka_file_checks: {
         Args: Record<never, never>
         Returns: Json

@@ -10,7 +10,7 @@ export function nonWorking(d: string) {
 // Reliability bins use realized events from older working runs only.
 export function calibrate(
   history: Row[],
-  actual: (d: string) => number | null,
+  version: string,
   delta: number | null,
   issue: string,
 ) {
@@ -20,14 +20,16 @@ export function calibrate(
   for (const r of history) {
     if (
       !r.issued ||
+      r.version !== version ||
+      r.verified !== true ||
       r.date >= issue ||
       r.forecast === null ||
       r.actual === null ||
       r.horizon !== 7
     )
       continue;
-    const base = actual(r.issued);
-    if (base === null || bucket(r.forecast - base) !== bucket(delta)) continue;
+    const base = r.baseline;
+    if (base == null || bucket(r.forecast - base) !== bucket(delta)) continue;
     events.push(Number(Math.sign(r.actual - base) === Math.sign(delta)));
   }
   if (events.length < 20) return null;

@@ -1,10 +1,16 @@
 import unittest
 from datetime import date
 import numpy as np
-from model import flags, predict, train
+from model import flags, predict, train, select_weights
 
 
 class ModelTest(unittest.TestCase):
+    def test_gate(self):
+        samples = [(i, 7, np.array([0.,0.,0.,0.,10.])) for i in range(40)]
+        self.assertLess(select_weights(samples,7)[4],1)
+        self.assertEqual(select_weights(samples,14)[4],1)
+        bad = [(i,7,np.array([20.,20.,20.,20.,1.])) for i in range(40,45)]
+        self.assertEqual(select_weights(samples+bad,7)[4],1)
     def test_calendar(self):
         self.assertEqual(flags(date(2027, 2, 20)), [0, 0])
         self.assertEqual(flags(date(2027, 2, 22)), [1, 1])

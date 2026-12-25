@@ -131,6 +131,70 @@ export default function Forecast() {
     </div>
   );
 }
+function VerifyDay({
+  batch,
+  cutoff,
+  today,
+}: {
+  batch: number;
+  cutoff: string;
+  today: string;
+}) {
+  const [message, setMessage] = useState("");
+  return (
+    <form
+      className={css.tools}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        const town = String(form.get("town")),
+          d = String(form.get("date")),
+          control_total = Number(form.get("total"));
+        if (
+          !window.confirm(
+            `Подтверждаете полную выгрузку за ${stamp(d)} для города ${town}, включая область? Уникальных LPD — ${control_total}.`,
+          )
+        )
+          return;
+        const { error, data } = await createClient().rpc(
+          "lavka_confirm_total",
+          { batch, town, d, control_total },
+        );
+        if (data && !error) window.location.reload();
+        else
+          setMessage(
+            "Сверка не прошла. Проверьте число уникальных LPD, дату, права и актуальность выпуска.",
+          );
+      }}
+    >
+      <b>Сверка с полной выгрузкой заказчика</b>
+      <select name="town" aria-label="Город и область">
+        <option>Москва</option>
+        <option>Санкт-Петербург</option>
+      </select>
+      <input
+        required
+        name="date"
+        type="date"
+        aria-label="Дата выгрузки"
+        defaultValue={cutoff}
+        min={move(today, -365)}
+        max={today}
+      />
+      <input
+        required
+        name="total"
+        type="number"
+        min={0}
+        step={1}
+        placeholder="Уникальных LPD"
+        aria-label="Уникальных LPD в полном файле"
+      />
+      <button>Сверить и подтвердить</button>
+      <span role="status">{message}</span>
+    </form>
+  );
+}
 function Report({
   data,
   archive,
@@ -223,8 +287,9 @@ function Report({
     ),
   );
   const days = seq(30, cutoff).map(cal.actual).filter(valid);
-  const active = points.filter((p) => build([p]).actual(cutoff));
-  const current = cal.actual(cutoff);
+  const active = points.filter((p) => build([p]).observed(cutoff));
+  const current = cutoff === issue ? cal.actual(issue) : null;
+  const received = cal.row(cutoff).actual;
   const forecast = (n: number) => cal.row(move(issue, n)).forecast;
   const next = forecast(7);
   const last = data.runs[0][1];
@@ -248,7 +313,7 @@ function Report({
   const accuracy = scores.find((s) => s[0] === lag)![2];
   function describe([name, ps]: [string, Point[]]) {
     const sub = build(ps);
-    const now = sub.actual(cutoff),
+    const now = cutoff === issue ? sub.actual(issue) : null,
       h = leads.map((n) => sub.row(move(issue, n))),
       week = h[2];
     const delta =
@@ -258,22 +323,22 @@ function Report({
       null,
     )[1];
     const values = [
-      now,
+      sub.row(cutoff).actual,
       ...h.map((r) => r.forecast),
       delta,
       change(week.forecast, now),
       week.low,
       week.high,
       acc,
-      new Set(ps.filter((p) => build([p]).actual(cutoff)).map((p) => p[6]))
+      new Set(ps.filter((p) => build([p]).observed(cutoff)).map((p) => p[6]))
         .size,
     ];
     const probability =
-      mode === "Архив" || cutoff !== issue
+      mode === "Архив" || cutoff !== issue || week.baseline == null
         ? null
         : calibrate(
             seq(90, issue).map((d) => sub.row(d, 7)),
-            sub.actual,
+            version,
             delta,
             issue,
           );
@@ -301,7 +366,7 @@ function Report({
     );
   const headers = [
     "Территория",
-    "Факт",
+    "Получено " + stamp(cutoff),
     "+1",
     "+3",
     "+7",
@@ -319,7 +384,10 @@ function Report({
     .map((r) => r.forecast)
     .filter(valid);
   const cards = [
-    ["Факт · " + stamp(cutoff), fmt(current)],
+    [
+      (cal.certified(cutoff) ? "Факт" : "Получено") + " · " + stamp(cutoff),
+      fmt(received),
+    ],
     ["+1 день", fmt(forecast(1))],
     ["+7 дней", fmt(next)],
     ["+14 дней", fmt(forecast(14))],
@@ -328,7 +396,7 @@ function Report({
     ["Пик прогноза", fmt(max.length ? Math.max(...max) : null)],
     ["Точность · " + lag + " д.", pct(accuracy)],
     ["Активные адреса", new Set(active.map((p) => p[6])).size],
-    ["Районы роста", up.length],
+    ["Районы роста", ranked.length ? up.length : "—"],
   ];
   function focus(ps: Point[]) {
     F([
@@ -449,11 +517,18 @@ function Report({
           сочетаний адресов и должностей. Показатели +1…+30 отсчитываются от
           выпуска.
         </p>
+        <p>
+          Сравнение за неделю — {stamp(issue)} → {stamp(move(issue, 7))}.{" "}
+          {current === null
+            ? "Нет подтверждённого факта на дату выпуска. Изменения и рейтинг скрыты."
+            : ""}
+        </p>
         {(days.length < 30 || diff(issue, cutoff) > 0) && (
           <div className={css.warn}>
             Повышенная неопределённость. За 30 дней подтверждено {days.length}{" "}
-            дат. Отставание на дату выпуска — {diff(issue, cutoff)} д. Пропуски
-            исключены из среднего и оценки.
+            дат. Отставание на дату выпуска — {diff(issue, cutoff)} д. До сверки
+            видны полученные заявки. Непроверенные дни исключены из среднего и
+            оценки точности.
           </div>
         )}
       </section>
@@ -463,6 +538,9 @@ function Report({
             Контроль качества · {issues.length} сигналов по выборке · требуют
             привязки {unassigned}
           </summary>
+          {data.canConfirm && mode === "Актуальный" && (
+            <VerifyDay batch={run[0]} cutoff={cutoff} today={today} />
+          )}
           <p>
             Проверка за 30 дней до выпуска. Пропуски исключаются из расчёта.
             Выбросы сохранены.
@@ -682,12 +760,15 @@ function Report({
               "."}
         </p>
         <p>
-          {version === "ml-calendar-2"
-            ? "Ансамбль CatBoost, SARIMAX, ETS и двух базовых моделей. Учитываются праздники и переносы выходных."
-            : "Базовый расчёт по уровню спроса, тренду, дню недели и движению LPD."}{" "}
-          Распределение по адресам зависит от недавней активности. Диапазон
-          рассчитан по прошлым ошибкам города и распределён по адресам. Его
-          покрытие для отдельных районов пока не подтверждено.
+          {version === "last-3"
+            ? "Резервный прогноз сохраняет последний доступный уровень."
+            : version === "guarded-3"
+              ? "Ансамбль применяется только при выигрыше у последнего известного уровня на отложенных датах. Иначе используется последний уровень."
+              : version === "ml-calendar-2"
+                ? "Ансамбль CatBoost, SARIMAX, ETS и двух базовых моделей. Учитываются праздники и переносы выходных."
+                : "Базовый расчёт по уровню спроса, тренду, дню недели и движению LPD."}{" "}
+          Ориентировочный диапазон доступен по дням после 20 проверенных ошибок
+          для того же срока, территории и версии модели.
         </p>
         <p>
           Вероятность показывается для актуального выпуска при наличии факта за

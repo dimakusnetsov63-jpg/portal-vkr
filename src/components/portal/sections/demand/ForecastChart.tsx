@@ -46,6 +46,12 @@ export function ForecastChart({
     data.find((d) => d.date === hover) ??
     data.find((d) => d.forecast !== null && d.date > today) ??
     data.at(-1);
+  const pair =
+    r?.paired !== undefined
+      ? r.paired
+      : r?.verified !== false && r?.actual != null && r.forecast !== null
+        ? [r.actual, r.forecast]
+        : null;
   async function png() {
     const svg = ref.current!;
     const img = new Image();
@@ -99,6 +105,7 @@ export function ForecastChart({
                   "Верхняя",
                   "Выпуск",
                   "Горизонт",
+                  "Статус факта",
                 ],
                 ...data.map((d) => [
                   d.date,
@@ -108,6 +115,11 @@ export function ForecastChart({
                   d.high,
                   d.issued,
                   d.horizon,
+                  d.actual === null
+                    ? "Нет данных"
+                    : d.verified === false
+                      ? "Предварительно"
+                      : "Подтверждено",
                 ]),
               ],
               "Прогноз",
@@ -291,23 +303,25 @@ export function ForecastChart({
               timeZone: "UTC",
             })}
           </b>{" "}
-          {holiday(r.date)} · Факт {fmt(r.actual)} · Прогноз {fmt(r.forecast)} ·
-          Диапазон {fmt(r.low)} – {fmt(r.high)} · Выпуск {stamp(r.issued)} ·
-          Горизонт {fmt(r.horizon)} д.
-          {r.actual !== null && r.forecast !== null && (
+          {holiday(r.date)} · {r.verified === false ? "Получено" : "Факт"}{" "}
+          {fmt(r.actual)} · Прогноз {fmt(r.forecast)} · Диапазон {fmt(r.low)} –{" "}
+          {fmt(r.high)} · Выпуск {stamp(r.issued)} · Горизонт {fmt(r.horizon)}{" "}
+          д.
+          {pair ? (
             <>
               {" "}
-              · Отклонение {fmt(r.actual - r.forecast)} · Ошибка{" "}
-              {r.actual
-                ? fmt(Math.abs(change(r.forecast, r.actual)!)) + "%"
-                : "—"}{" "}
-              · В интервале{" "}
+              · Отклонение {r.paired ? "по общим датам" : ""}{" "}
+              {fmt(pair[0] - pair[1])} · Ошибка{" "}
+              {pair[0] ? fmt(Math.abs(change(pair[1], pair[0])!)) + "%" : "—"} ·
+              В интервале{" "}
               {r.low === null || r.high === null
                 ? "—"
-                : r.actual >= r.low && r.actual <= r.high
+                : pair[0] >= r.low && pair[0] <= r.high
                   ? "да"
                   : "нет"}
             </>
+          ) : (
+            " · Отклонение — · Ошибка —"
           )}
         </div>
       )}

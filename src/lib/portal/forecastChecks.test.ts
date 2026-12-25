@@ -29,16 +29,27 @@ it("does not calibrate on future or missing dates", () => {
   const rows = Array.from({ length: 21 }, (_, i) => ({
     date: move(end, i - 20),
     issued: move(end, i - 27),
+    version: "v",
+    baseline: 3,
+    verified: true,
     forecast: 4,
     actual: i % 2 ? 4 : 3,
     horizon: 7,
     low: 1,
     high: 5,
   }));
-  expect(calibrate(rows, () => 3, 1, end)?.p).toBe(50);
-  expect(calibrate(rows.slice(1), () => 3, 1, end)).toBeNull();
-  expect(calibrate(rows, () => null, 1, end)).toBeNull();
-  expect(calibrate(rows, () => 3, -1, end)).toBeNull();
+  expect(calibrate(rows, "v", 1, end)?.p).toBe(50);
+  expect(calibrate(rows.slice(1), "v", 1, end)).toBeNull();
+  expect(calibrate(rows, "other", 1, end)).toBeNull();
+  expect(
+    calibrate(
+      rows.map((r) => ({ ...r, baseline: null })),
+      "v",
+      1,
+      end,
+    ),
+  ).toBeNull();
+  expect(calibrate(rows, "v", -1, end)).toBeNull();
 });
 it("flags missing dates and sudden drops separately", () => {
   const alerts = quality(
