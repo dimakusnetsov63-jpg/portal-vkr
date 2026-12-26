@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { checkLavkaFile } from "@/lib/portal/checkLavkaFile";
+import { snapshots } from "@/lib/portal/lavkaData";
 import {
   type Data,
   type Point,
@@ -48,20 +50,42 @@ export default function Forecast() {
     [mode, M] = useState("Актуальный");
   const [result, R] = useState<{ key: string; data?: Data }>();
   const key = archive + "-" + lag;
+  const [retry, refresh] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
-    createClient()
-      .rpc("lavka_forecast_data", {
-        archive: archive || undefined,
-        lead_days: lag,
-      })
-      .abortSignal(ctrl.signal)
-      .then(({ data, error }) => {
-        if (!ctrl.signal.aborted)
-          R({ key, data: error ? undefined : (data as unknown as Data) });
-      });
-    return () => ctrl.abort();
-  }, [archive, lag, key]);
+    let pending = false;
+    async function load() {
+      if (pending || ctrl.signal.aborted) return;
+      pending = true;
+      try {
+        const { data, error } = await createClient()
+          .rpc("lavka_forecast_data", {
+            archive: archive || undefined,
+            lead_days: lag,
+          })
+          .abortSignal(ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        if (error || !data) throw Error();
+        setFailed(false);
+        R({ key, data: data as unknown as Data });
+      } catch {
+        if (!ctrl.signal.aborted) {
+          setFailed(true);
+          R(old => old?.key === key ? old : { key });
+        }
+      } finally { pending = false; }
+    }
+    void load();
+    const visible = () => { if (!document.hidden && !archive) void load(); };
+    const timer = window.setInterval(visible, 60000);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      ctrl.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [archive, lag, key, retry]);
   const data = useMemo(() => {
     if (result?.key !== key || !result.data?.points)
       return result?.key === key ? result?.data : undefined;
@@ -78,6 +102,7 @@ export default function Forecast() {
         <h2>Прогнозирование потребности</h2>
         <div className={css.tools}>
           <b>Яндекс Лавка</b>
+          <button onClick={() => refresh(n => n + 1)}>Обновить данные</button>
           {["Актуальный", "Архив", "Фиксированный горизонт"].map((m) => (
             <button
               key={m}
@@ -127,6 +152,7 @@ export default function Forecast() {
       ) : !data.points?.length ? (
         <p>Нет доступных выгрузок Лавки или нет прав на данные.</p>
       ) : null}
+      {failed && data && <p role="alert">Обновить данные не удалось. Показан предыдущий выпуск.</p>}
       <Report data={data} archive={archive} lag={lag} mode={mode} />
     </div>
   );
@@ -141,6 +167,11 @@ function VerifyDay({
   today: string;
 }) {
   const [message, setMessage] = useState("");
+  const [busy, checking] = useState(false);
+  const [town, city] = useState("Москва");
+  const [date, choose] = useState(cutoff);
+  const [total, count] = useState("");
+  function reset() { count(""); setMessage(""); }
   return (
     <form
       className={css.tools}
@@ -168,7 +199,7 @@ function VerifyDay({
       }}
     >
       <b>Сверка с полной выгрузкой заказчика</b>
-      <select name="town" aria-label="Город и область">
+      <select name="town" aria-label="Город и область" disabled={busy} value={town} onChange={e => { city(e.target.value); reset(); }}>
         <option>Москва</option>
         <option>Санкт-Петербург</option>
       </select>
@@ -177,12 +208,38 @@ function VerifyDay({
         name="date"
         type="date"
         aria-label="Дата выгрузки"
-        defaultValue={cutoff}
+        disabled={busy}
+        value={date}
+        onChange={e => { choose(e.target.value); reset(); }}
         min={move(today, -365)}
         max={today}
       />
+      <label>Сверить LPD с исходным Excel
+        <input type="file" accept=".xlsx" disabled={busy || !date} onChange={async e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          reset();
+          checking(true);
+          try {
+            const { default: ExcelJS } = await import("exceljs");
+            const book = new ExcelJS.Workbook();
+            await book.xlsx.load(await file.arrayBuffer());
+            const rows = await snapshots(new AbortController().signal, date);
+            const keys = rows.filter(r => r.city === town && r.date === date).flatMap(r => r.items.map(i => i.key));
+            const n = checkLavkaFile(book, file.name, date, town, keys);
+            count(String(n));
+            setMessage("Состав LPD совпал. Проверьте год и полноту исходного файла перед подтверждением.");
+          } catch (err) {
+            setMessage(err instanceof Error ? err.message : "Ошибка сверки файла.");
+          } finally { checking(false); }
+        }}/>
+      </label>
       <input
         required
+        disabled={busy}
+        value={total}
+        onChange={e => { count(e.target.value); setMessage(""); }}
         name="total"
         type="number"
         min={0}
@@ -190,7 +247,7 @@ function VerifyDay({
         placeholder="Уникальных LPD"
         aria-label="Уникальных LPD в полном файле"
       />
-      <button>Сверить и подтвердить</button>
+      <button disabled={busy}>{busy ? "Сверяем…" : "Сверить и подтвердить"}</button>
       <span role="status">{message}</span>
     </form>
   );
@@ -222,6 +279,7 @@ function Report({
   const [today] = useState(() =>
     new Date(Date.now() + 10800000).toISOString().slice(0, 10),
   );
+  const latestRun = data?.runs?.[0]?.[0];
   const [files, setFiles] = useState<
     [string, string, string, number][] | null
   >();
@@ -239,7 +297,7 @@ function Report({
           );
       });
     return () => ctrl.abort();
-  }, []);
+  }, [latestRun]);
   const run = data?.runs?.find((r) => r[0] === archive) ?? data?.runs?.[0];
   const calculator = useMemo(
     () => (data?.points?.length && run ? prepare(data, run, level) : null),
@@ -513,9 +571,12 @@ function Report({
           ))}
         </div>
         <p>
-          Выпуск {stamp(issue)} · Данные по {stamp(cutoff)} · {points.length}{" "}
+          Выпуск {new Date(run[3]).toLocaleString("ru-RU", {timeZone:"Europe/Moscow"})} МСК · Данные по {stamp(cutoff)} · {points.length}{" "}
           сочетаний адресов и должностей. Показатели +1…+30 отсчитываются от
           выпуска.
+        </p>
+        <p>
+          Модель {version}. {version === "last-3" ? "Базовый прогноз повторяет последнюю потребность. Расчёт ML для этого выпуска отсутствует." : version === "guarded-3" ? "Для каждого срока выбирается ансамбль или последнее значение по результатам проверки." : ""}
         </p>
         <p>
           Сравнение за неделю — {stamp(issue)} → {stamp(move(issue, 7))}.{" "}
@@ -539,7 +600,7 @@ function Report({
             привязки {unassigned}
           </summary>
           {data.canConfirm && mode === "Актуальный" && (
-            <VerifyDay batch={run[0]} cutoff={cutoff} today={today} />
+            <VerifyDay key={run[0]} batch={run[0]} cutoff={cutoff} today={today} />
           )}
           <p>
             Проверка за 30 дней до выпуска. Пропуски исключаются из расчёта.
