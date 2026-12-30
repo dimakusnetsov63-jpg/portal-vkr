@@ -1,0 +1,109 @@
+.modal {
+  margin: auto;
+  border: 0;
+  border-radius: 20px;
+  width: min(96vw, 1440px);
+  padding: 0;
+  max-height: 94dvh;
+}
+.modal::backdrop {
+  background: #122e49ab;
+}
+.box {
+  font: 14px/1.55 system-ui;
+  color: #16334d;
+  background: #f5f8fc;
+  padding: clamp(14px, 3vw, 40px);
+  text-align: left;
+  white-space: normal;
+}
+.box header {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #246c72;
+}
+.box h2 {
+  font-size: clamp(22px, 3vw, 34px);
+  letter-spacing: -0.6px;
+  margin: 6px 0;
+  color: #102f48;
+}
+.box header button {
+  float: right;
+}
+.load {
+  display: block;
+  padding: 20px;
+  border: 1px dashed #4c9199;
+  background: #e3f4f2;
+  border-radius: 12px;
+  font-weight: bold;
+}
+.stats,
+.box nav {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.stats > * {
+  flex: 1;
+  padding: 16px;
+  background: white;
+  border-radius: 12px;
+  min-width: 135px;
+}
+.stats strong {
+  display: block;
+  font-size: 22px;
+}
+.box button,
+.box input {
+  border: 1px solid #d1deea;
+  border-radius: 8px;
+  background: white;
+  color: #124462;
+  padding: 9px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.box button,
+.box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.box button[aria-pressed="true"],
+.box nav button:last-child {
+  background: #056862;
+  color: white;
+}
+.box nav button:last-child {
+  margin-left: auto;
+}
+.scroll {
+  overflow: auto;
+  max-height: 48vh;
+  background: white;
+  border-radius: 10px;
+}
+.box table {
+  border-spacing: 0;
+  white-space: nowrap;
+  width: 100%;
+  font-size: 13px;
+}
+.box th,
+.box td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #e7eef5;
+  text-align: left;
+}
+.box th {
+  position: sticky;
+  top: 0;
+  background: #173851;
+  color: white;
+}
+.box tr:hover {
+  background: #ecf9f6;
+}

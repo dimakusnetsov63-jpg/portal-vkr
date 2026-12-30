@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/portal/ui/BrandMark";
 import { Icon } from "@/components/portal/ui/Icon";
 import { warmSection } from "../sectionLoaders";
 import { useEffect, useRef } from "react";
+import { Calculations } from "../sections/calculations/Calculations";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar() {
@@ -61,6 +62,9 @@ export function Sidebar() {
               </button>
             );
           })}
+          {["head_or", "admin"].includes(currentUser.role) && (
+            <Calculations buttonClass={styles.navItem} />
+          )}
         </nav>
 
         <div className={styles.foot}>
