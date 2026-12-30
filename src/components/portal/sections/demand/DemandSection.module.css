@@ -707,3 +707,19 @@
 .addressMapPin:focus-visible {
   outline: var(--sp-1) solid var(--text-1);
 }
+
+.mapDates {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mapDates input {
+  font: inherit;
+  color: inherit;
+  padding: var(--sp-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-m);
+  background: transparent;
+}

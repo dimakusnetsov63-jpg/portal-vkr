@@ -268,7 +268,10 @@ export function DemandSection() {
             <Button type="button" size="sm" aria-expanded={showMap} onClick={() => setShowMap(!showMap)}>
               {showMap ? "Скрыть карту" : "Карта потребности"}
             </Button>
-            {showMap && <DemandAddressMap search={search} project={projectFilter} city={cityFilter} position={positionFilter} />}
+            {showMap && <DemandAddressMap
+              key={`${demandWindow.from}:${demandWindow.to}:${scrollToTodayTick}`}
+              period={demandWindow}
+              search={search} project={projectFilter} city={cityFilter} position={positionFilter} />}
           </div>
         )}
 

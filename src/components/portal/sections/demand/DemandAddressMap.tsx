@@ -7,7 +7,11 @@ import { useAddressReads } from "../../context/AddressReads";
 import { ErrorState } from "../../ui/StateViews";
 import type { AddressRow } from "@/lib/supabase/addresses.types";
 import type { DemandFilters } from "./demandFilters";
-import { demandMapPoints } from "./demandMapPoints";
+import { Button } from "../../ui/Button";
+import { addIsoDays, toIsoDate, type DemandWindow } from "@/lib/portal/demandWindow";
+import { createClient } from "@/lib/supabase/client";
+import { readById } from "@/lib/supabase/readById";
+import { datedAddresses, demandMapPoints } from "./demandMapPoints";
 import styles from "./DemandSection.module.css";
 
 const pin = L.divIcon({
@@ -71,24 +75,74 @@ function MapCanvas({ points }: { points: ReturnType<typeof demandMapPoints>["poi
   return (
     <>
       {tileError && <p role="status">Подложка карты загрузилась не полностью. Метки адресов доступны.</p>}
-      <div ref={container} className={styles.addressMapCanvas} role="region" aria-label="Карта текущей потребности по адресам" />
+      <div ref={container} className={styles.addressMapCanvas} role="region" aria-label="Карта потребности по адресам" />
     </>
   );
 }
 
-export function DemandAddressMap({ search, project, city, position }: DemandFilters) {
+async function loadDay(day: string, signal: AbortSignal) {
+  const db = createClient();
+  return readById(async (after, limit) => {
+    let query = db.from("address_demand_history")
+      .select("id,address_id,required_count,project,city,position")
+      .eq("demand_date", day);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.order("id").limit(limit).abortSignal(signal);
+    if (error) throw error;
+    return data;
+  }, signal);
+}
+
+export function DemandAddressMap({ period, ...filters }: DemandFilters & { period: DemandWindow }) {
+  const today = toIsoDate(new Date());
+  const [day, setDay] = useState(today >= period.from && today <= period.to ? today : period.from);
+  const [latest, setLatest] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void createClient().from("address_demand_history").select("demand_date")
+      .order("demand_date", { ascending: false }).limit(1).abortSignal(controller.signal)
+      .then(({ data }) => {
+        if (!controller.signal.aborted && data?.length) setLatest(data[0].demand_date);
+      });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <div className={styles.addressMap}>
+      <h2>Потребность по адресам</h2>
+      <div className={styles.mapDates}>
+        <Button type="button" size="sm" aria-label="Предыдущий день" onClick={() => setDay(addIsoDays(day || today, -1))}>←</Button>
+        <label>Дата карты <input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
+        <Button type="button" size="sm" aria-label="Следующий день" onClick={() => setDay(addIsoDays(day || today, 1))}>→</Button>
+        {latest && <Button type="button" size="sm" onClick={() => setDay(latest)}>
+          Последняя выгрузка · {latest.split("-").reverse().join(".")}
+        </Button>}
+        <Button type="button" size="sm" aria-pressed={!day} onClick={() => setDay("")}>Текущие значения</Button>
+      </div>
+      <p>{day ? "По выгрузке за выбранный день. Ручные итоги матрицы без адресов не отображаются." : "Текущие значения из карточек адресов."}</p>
+      <DayMap key={day} day={day} {...filters} />
+    </div>
+  );
+}
+
+function DayMap({ day, search, project, city, position }: DemandFilters & { day: string }) {
   const reads = useAddressReads();
   const [result, setResult] = useState<AddressRow[] | "error" | null>(null);
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
     const request = new AbortController();
-    reads.registry(request.signal).then(
-      (rows) => { if (!request.signal.aborted) setResult(rows); },
+    Promise.all([
+      reads.registry(request.signal),
+      day ? loadDay(day, request.signal) : null,
+    ]).then(
+      ([rows, history]) => {
+        if (!request.signal.aborted) setResult(history ? datedAddresses(rows, history) : rows);
+      },
       () => { if (!request.signal.aborted) setResult("error"); },
     );
     return () => request.abort();
-  }, [attempt, reads]);
+  }, [attempt, reads, day]);
 
   const { points, missing } = useMemo(
     () => demandMapPoints(Array.isArray(result) ? result : [], { search, project, city, position }),
@@ -97,8 +151,7 @@ export function DemandAddressMap({ search, project, city, position }: DemandFilt
 
   return (
     <div className={styles.addressMap}>
-      <h2>Текущая потребность по адресам</h2>
-      <p>Карта использует координаты из карточек адресов. Даты и статусы строк относятся к матрице.</p>
+      {Array.isArray(result) && <p role="status">Точек на карте: {points.length}</p>}
       {result === null && <p role="status">Загрузка адресов…</p>}
       {result === "error" && <ErrorState onRetry={() => { setResult(null); retry(attempt + 1); }} />}
       {Array.isArray(result) && (
@@ -107,7 +160,9 @@ export function DemandAddressMap({ search, project, city, position }: DemandFilt
           {missing > 0 && (
             <p role="status">Адресов без координат: {missing}. Заполните широту и долготу в карточке адреса.</p>
           )}
-          {points.length === 0 && missing === 0 && <p role="status">Нет адресов с потребностью по этим фильтрам.</p>}
+          {points.length === 0 && missing === 0 && <p role="status">{day && !result.length
+            ? "За этот день нет доступных данных по адресам."
+            : "Нет адресов с потребностью по этим фильтрам."}</p>}
         </>
       )}
     </div>

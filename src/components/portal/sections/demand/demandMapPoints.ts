@@ -1,6 +1,18 @@
 import type { AddressRow } from "@/lib/supabase/addresses.types";
 import type { DemandFilters } from "./demandFilters";
 
+type DailyCount = Pick<AddressRow, "project" | "city" | "position" | "required_count"> & { address_id: string };
+
+export function datedAddresses(addresses: AddressRow[], history: DailyCount[]) {
+  const byAddress = new Map(history.map(row => [row.address_id, row]));
+  return addresses.flatMap(address => {
+    const row = byAddress.get(address.id);
+    if (!row) return [];
+    const { project, city, position, required_count } = row;
+    return [{ ...address, project, city, position, required_count }];
+  });
+}
+
 export function demandMapPoints(addresses: AddressRow[], filters: DemandFilters) {
   const query = filters.search.trim().toLowerCase();
   const points = new Map<string, { latitude: number; longitude: number; addresses: AddressRow[] }>();
