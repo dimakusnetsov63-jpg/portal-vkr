@@ -45,7 +45,7 @@ export function build(files) {
   const days = Array.from({ length: 31 }, (_, i) =>
     String(i + 1).padStart(2, "0"),
   );
-  const log = [["Файл", "Статус", "Строк", "Итого"]],
+  const log = [["Файл", "Статус", "Строк", "Итого", "По день"]],
     latest = new Map(),
     people = new Map();
   const base = [["Дата", "ID", "ФИО", "Операция", "Объём", "В час", "WMS"]];
@@ -84,7 +84,7 @@ export function build(files) {
       .map((r) => r.map((x) => x.trim()));
     if (!h || !h.includes("ID Сотрудника") || file.startsWith("="))
       throw Error("Формат " + file);
-    const line = [file, "Пусто • пропущен", rows.length, 0];
+    const line = [file, "Пусто • пропущен", rows.length, 0, ""];
     log.push(line);
     if (!rows.length) continue;
     const m = rows[0][h.indexOf("Месяц")];
@@ -105,6 +105,7 @@ export function build(files) {
       throw Error("Проверьте период и этап " + file);
     if (end > new Date(+m.slice(3), +m.slice(0, 2), 0).getDate())
       throw Error("Неверная дата");
+    line[4] = end;
     const key = m + op,
       prev = latest.get(key);
     if (prev && prev.end > end) {
@@ -205,7 +206,8 @@ export function price(row, rates) {
   for (const [i, q] of row.slice(5, 10).entries()) {
     if (!q) continue;
     const rate = Number(rates[i]);
-    if (!Number.isSafeInteger(rate) || rate <= 0) return "Нет тарифа";
+    if (!Number.isSafeInteger(Math.round(rate * 100)) || rate <= 0)
+      return "Нет тарифа";
     amount += q * rate;
   }
   return amount;

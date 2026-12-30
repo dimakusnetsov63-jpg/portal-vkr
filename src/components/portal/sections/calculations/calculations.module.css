@@ -72,13 +72,9 @@
   cursor: pointer;
   font-weight: 600;
 }
-.box button[aria-pressed="true"],
-.box nav button:last-child {
+.box button[aria-pressed="true"] {
   background: #056862;
   color: white;
-}
-.box nav button:last-child {
-  margin-left: auto;
 }
 .scroll {
   overflow: auto;
@@ -106,4 +102,66 @@
 }
 .box tr:hover {
   background: #ecf9f6;
+}
+.box fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.controls button:last-child {
+  margin-left: auto;
+  background: #13635d;
+  color: white;
+}
+.box button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.box select {
+  padding: 8px;
+  border: 1px solid #c4d7dd;
+  border-radius: 8px;
+  background: white;
+}
+.box p,
+.box details,
+.scroll {
+  margin: 14px 0;
+}
+.box td:first-child,
+.box th:first-child {
+  position: sticky;
+  left: 0;
+  max-width: clamp(125px, 25vw, 325px);
+  white-space: normal;
+}
+.box td:first-child {
+  background: #edf5f9;
+}
+.box th:first-child {
+  z-index: 2;
+}
+.box tr.total,
+.box tr.total td:first-child {
+  font-weight: bold;
+  background: #d8f2ed;
+}
+.box th:not(:first-child) {
+  border-left: 1px solid #587987;
+}
+.warn,
+.box p[role="status"]:not(:empty) {
+  background: #fff0d3;
+  padding: 12px;
+  border-radius: 10px;
+}
+.box td {
+  font-variant-numeric: tabular-nums;
 }

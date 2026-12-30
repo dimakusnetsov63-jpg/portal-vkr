@@ -17,3 +17,24 @@ it("deduplicates snapshots and counts distinct days", () => {
   expect(price(r.Начисления[1], [1, 2, 1, 1, 3])).toBe(60);
 });
 it("rejects invalid input", () => expect(() => build([])).toThrow());
+import { initial, report, tariff, type State } from "./payroll";
+it("matches decimal rates and independently compares the manual payroll", () => {
+  const s: State = {
+    ...initial,
+    month: "12.2026",
+    rows: [
+      ["14.12.2026", "1", "A", "Отбор", 391, 0, ""],
+      ["14.12.2026", "1", "A", "Размещение", 58, 0, ""],
+      ["14.12.2026", "1", "A", "Сортировка в короб", 766, 0, ""],
+      ["16.12.2026", "1", "A", "Отбор", 10, 0, ""],
+    ],
+    manual: [{ name: "B", days: { "0:15": 27 }, amount: 17618.31 }],
+  };
+  const r = report(s);
+  expect(r.total).toBe(336243.79);
+  expect(r.check.map((row) => row[3])).toEqual([17618.31, -336243.79]);
+  expect(report({ ...s, from: 16, to: 31 }).total).toBe(6525.3);
+  expect(report({ ...s, rates: [] }).missing).toHaveLength(3);
+  expect(tariff("652,53")).toBe(652.53);
+  expect(tariff("652.533")).toBe(0);
+});
