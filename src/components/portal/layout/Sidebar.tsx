@@ -63,7 +63,7 @@ export function Sidebar() {
             );
           })}
           {["head_or", "admin"].includes(currentUser.role) && (
-            <Calculations user={currentUser.id} buttonClass={styles.navItem} />
+            <Calculations buttonClass={styles.navItem} />
           )}
         </nav>
 

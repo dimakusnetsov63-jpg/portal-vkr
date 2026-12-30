@@ -13,7 +13,6 @@ import {
   type State,
 } from "./payroll";
 import { readManual, exportBook } from "./book";
-import { save, restore, list } from "./archive";
 import css from "./calculations.module.css";
 function downloadCsv(rows: (string | number)[][], label: string) {
   const csv = rows
@@ -38,19 +37,13 @@ function downloadCsv(rows: (string | number)[][], label: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-const tabs = ["Ведомость", "Тарификация", "Загрузка WMS", "Сверка", "Архив"];
+const tabs = ["Ведомость", "Тарификация", "Загрузка WMS", "Сверка"];
 const fmt = (v: number) =>
   v.toLocaleString("ru-RU", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-export function Calculations({
-  buttonClass,
-  user,
-}: {
-  buttonClass: string;
-  user: string;
-}) {
+export function Calculations({ buttonClass }: { buttonClass: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -58,7 +51,7 @@ export function Calculations({
         <Calculator size={18} aria-hidden /> Расчёты ОР
       </button>
       <dialog className={css.modal} ref={ref} aria-label="Расчёты ОР">
-        <Report user={user} close={() => ref.current?.close()} />
+        <Report close={() => ref.current?.close()} />
       </dialog>
     </>
   );
@@ -89,14 +82,12 @@ function Table({ rows }: { rows: (string | number)[][] }) {
     </div>
   );
 }
-function Report({ user, close }: { user: string; close: () => void }) {
+function Report({ close }: { close: () => void }) {
   const [s, set] = useState<State>(initial),
     [tab, go] = useState(2),
     [busy, wait] = useState(false),
     [msg, say] = useState(""),
-    [q, find] = useState(""),
-    [pass, pw] = useState(""),
-    [items, refresh] = useState<string[]>([]);
+    [q, find] = useState("");
   const r = useMemo(() => report(s), [s]),
     ready = !!r.people.length && !r.missing.length;
   const last = s.month
@@ -117,11 +108,7 @@ function Report({ user, close }: { user: string; close: () => void }) {
     try {
       await fn();
     } catch (e) {
-      say(
-        e instanceof DOMException && e.name === "OperationError"
-          ? "Неверный пароль или повреждён архив"
-          : String(e),
-      );
+      say(String(e));
     } finally {
       wait(false);
     }
@@ -166,7 +153,6 @@ function Report({ user, close }: { user: string; close: () => void }) {
       <header>
         <button
           onClick={() => {
-            pw("");
             close();
           }}
         >
@@ -183,8 +169,6 @@ function Report({ user, close }: { user: string; close: () => void }) {
               onClick={() => {
                 go(i);
                 say("");
-                pw("");
-                if (i === 4) refresh(list(user));
               }}
             >
               {v}
@@ -331,8 +315,8 @@ function Report({ user, close }: { user: string; close: () => void }) {
               Вернуть ставки образца
             </button>
             <p>
-              Тарифы входят в архив периода. Пустые или некорректные ставки
-              блокируют начисления по активным операциям.
+              Пустые или некорректные ставки блокируют начисления по активным
+              операциям.
             </p>
           </>
         )}
@@ -489,55 +473,6 @@ function Report({ user, close }: { user: string; close: () => void }) {
               </>
             )}
             <Table rows={s.log} />
-          </>
-        )}
-        {tab === 4 && (
-          <>
-            <p>
-              Архив хранится в этом браузере для вашей учётной записи. Очистка
-              данных сайта удалит архив. Сохраните Excel отдельно. Пароль
-              восстановить нельзя.
-            </p>
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Пароль от 8 символов"
-              value={pass}
-              onChange={(e) => pw(e.target.value)}
-            />
-            <button
-              disabled={!r.people.length}
-              onClick={() =>
-                run(async () => {
-                  await save(user, pass, s, r.label);
-                  refresh(list(user));
-                  pw("");
-                  say("Период сохранён");
-                })
-              }
-            >
-              Сохранить период
-            </button>
-            <p>Открытие заменит текущие данные и ставки.</p>
-            {items.map((id) => (
-              <div key={id}>
-                {id.split(user + ":").pop()}{" "}
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      const a = await restore(id, pass);
-                      report(a);
-                      set(a);
-                      go(0);
-                      pw("");
-                      find("");
-                    })
-                  }
-                >
-                  Открыть
-                </button>
-              </div>
-            ))}
           </>
         )}
       </fieldset>
