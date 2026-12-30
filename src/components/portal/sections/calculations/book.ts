@@ -11,7 +11,7 @@ import {
   tariff,
 } from "./payroll";
 async function book() {
-  const { Workbook } = await import("exceljs");
+  const { default: { Workbook } } = await import("exceljs/dist/exceljs.min.js");
   return new Workbook();
 }
 export async function readManual(file: File, s: State) {
