@@ -12,8 +12,8 @@ function request(user: string, op: string, payload = {}) {
 }
 
 it("обучение привязано к текущей сессии, управление и отчёты закрыты для рекрутера", async () => {
-  const first = await createTestPortalUser("recruiter", [], marker + "a");
-  const second = await createTestPortalUser("recruiter", [], marker + "b");
+  const first = await createTestPortalUser("recruiter", [marker + "-project"], marker + "a");
+  const second = await createTestPortalUser("recruiter", [marker + "-project"], marker + "b");
   for (const op of ["report", "list", "publish", "reset", "department"]) {
     expect((await request(first.id, op)).ok).toBe(false);
   }
