@@ -243,10 +243,10 @@ function DepartmentQuality({department}:{department:QualityDepartment}) {
             ))}
           </select>
 
-          <Button variant="ghost" size="sm" onClick={registry.resetFilters}>
+          <Button variant="ghost" size="sm" data-guide="quality-clear" onClick={registry.resetFilters}>
             Сбросить
           </Button>
-          <Button variant="ghost" size="sm" onClick={downloadExcel} disabled={exporting}>
+          <Button variant="ghost" size="sm" data-guide="quality-export" onClick={downloadExcel} disabled={exporting}>
             <Icon name="download" size={14} />
             {exporting ? "Формируем Excel…" : "Скачать Excel"}
           </Button>

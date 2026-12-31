@@ -36,7 +36,7 @@ export function Sidebar() {
           <BrandMark />
         </div>
 
-        <nav className={styles.nav}>
+        <nav data-guide="menu" className={styles.nav}>
           {/* Счётчика непрочитанных у «Уведомлений» больше нет: он считался по
               выдуманным записям и висел на каждом экране портала (C-7).
               Вернётся вместе с настоящим источником событий. */}
@@ -44,7 +44,7 @@ export function Sidebar() {
             const isActive = activePage === item.id;
             return (
               <button
-                key={item.id}
+                data-guide={`nav-${item.id}`} key={item.id}
                 className={`${styles.navItem} ${isActive ? styles.navItemActive : ""}`}
                 onMouseEnter={() => {
                   window.clearTimeout(timer.current);

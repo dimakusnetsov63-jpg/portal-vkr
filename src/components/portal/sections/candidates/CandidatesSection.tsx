@@ -132,7 +132,7 @@ export function CandidatesSection() {
             <Icon name="search" size={16} />
             <input
               type="text"
-              placeholder="Поиск по ФИО, телефону, telegram, ID, городу"
+              data-guide="candidates-search" placeholder="Поиск по ФИО, телефону, telegram, ID, городу"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -196,15 +196,15 @@ export function CandidatesSection() {
             />
             Показывать архив
           </label>
-          <Button variant="ghost" size="sm" onClick={resetFilters}>
+          <Button variant="ghost" size="sm" data-guide="candidates-clear" onClick={resetFilters}>
             Сбросить
           </Button>
           <div className={primitives.spacer} />
-          <Button size="sm" onClick={exportCsv}>
+          <Button size="sm" data-guide="candidates-export" onClick={exportCsv}>
             <Icon name="download" size={14} />
             Экспорт
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+          <Button variant="primary" size="sm" data-guide="candidates-new" onClick={() => setModalOpen(true)}>
             <Icon name="plus" size={14} />
             Добавить кандидата
           </Button>

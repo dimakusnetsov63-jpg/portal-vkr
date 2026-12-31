@@ -83,7 +83,7 @@ export function ContractsSection() {
       <div className={styles.toolbar}>
         <PageHead eyebrow="Документы по проектам">Договоры</PageHead>
         {editable && !newContract && (
-          <Button variant="primary" onClick={() => setNewContract(true)}>Создать договор</Button>
+          <Button variant="primary" data-guide="contracts-new" onClick={() => setNewContract(true)}>Создать договор</Button>
         )}
       </div>
       {newContract && editable && (

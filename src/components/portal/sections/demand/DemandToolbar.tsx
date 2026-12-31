@@ -61,7 +61,7 @@ export function DemandToolbar({
         <Icon name="search" size={16} />
         <input
           type="text"
-          placeholder="Поиск по проекту или городу"
+          data-guide="demand-search" placeholder="Поиск по проекту или городу"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
         />
@@ -85,7 +85,7 @@ export function DemandToolbar({
       </select>
       <select
         className={primitives.select}
-        value={rowStatus}
+        data-guide="demand-status" aria-label="Статус строки" value={rowStatus}
         onChange={(e) => onRowStatusChange(e.target.value as DemandRowStatus | "")}
       >
         <option value="">Все статусы</option>
@@ -113,13 +113,13 @@ export function DemandToolbar({
       </Button>
 
       <div className={primitives.seg}>
-        <button type="button" className={primitives.segButton} onClick={onPrevWeek}>
+        <button type="button" className={primitives.segButton} data-guide="week-prev" aria-label="Предыдущая неделя" onClick={onPrevWeek}>
           ← Неделя
         </button>
-        <button type="button" className={primitives.segButton} onClick={onCurrentWeek}>
+        <button type="button" className={primitives.segButton} data-guide="week-current" aria-label="Текущая неделя" onClick={onCurrentWeek}>
           Текущая
         </button>
-        <button type="button" className={primitives.segButton} onClick={onNextWeek}>
+        <button type="button" className={primitives.segButton} data-guide="week-next" aria-label="Следующая неделя" onClick={onNextWeek}>
           Неделя →
         </button>
       </div>

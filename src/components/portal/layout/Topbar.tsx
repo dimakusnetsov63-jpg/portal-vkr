@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { TrainingBoundary } from "../training/Boundary";
 import { useEffect, useRef, useState } from "react";
 import { usePortal } from "@/components/portal/context/PortalContext";
 import { PAGE_TITLES } from "@/lib/portal/constants";
@@ -11,6 +13,8 @@ import { CommandPalette } from "@/components/portal/ui/CommandPalette";
 import { DropdownPanel } from "@/components/portal/ui/Dropdown";
 import dropdownStyles from "@/components/portal/ui/Dropdown.module.css";
 import styles from "./Topbar.module.css";
+
+const Training = dynamic(() => import("../training/Training"), { ssr: false });
 
 // Раньше здесь было ещё значение "notifications": колокольчик открывал список
 // выдуманных уведомлений, а точка на нём считалась по ним же (C-7). Список и
@@ -47,22 +51,23 @@ export function Topbar() {
 
   return (
     <header className={styles.topbar} ref={wrapRef}>
-      <button className={styles.menuBtn} aria-label="Открыть меню" onClick={openMobileSidebar}>
+      <button data-guide="menu" className={styles.menuBtn} aria-label="Открыть меню" onClick={openMobileSidebar}>
         <Icon name="menu" size={20} />
       </button>
 
-      <h1 className={styles.title}>{PAGE_TITLES[activePage]}</h1>
+      <h1 data-guide="title" className={styles.title}>{PAGE_TITLES[activePage]}</h1>
 
-      <button className={styles.search} onClick={() => setCommandOpen(true)}>
+      <button data-guide="search" className={styles.search} onClick={() => setCommandOpen(true)}>
         <Icon name="search" size={16} />
         <span className={styles.searchPlaceholder}>Поиск по порталу…</span>
         <kbd className={styles.kbd}>⌘K</kbd>
       </button>
 
       <div className={styles.actions}>
+        <TrainingBoundary><Training /></TrainingBoundary>
         <div style={{ position: "relative" }}>
           <button
-            className={styles.profileTrigger}
+            data-guide="profile" aria-label="Профиль" className={styles.profileTrigger}
             onClick={() => setOpenMenu((m) => (m === "profile" ? null : "profile"))}
           >
             <div className={styles.avatar} style={{ background: avatarColor(currentUser.full_name) }}>
@@ -109,7 +114,7 @@ export function Topbar() {
         </div>
 
         {contextAction && (
-          <Button variant="primary" onClick={contextAction.onClick}>
+          <Button data-guide="action" variant="primary" onClick={contextAction.onClick}>
             {contextAction.label}
           </Button>
         )}

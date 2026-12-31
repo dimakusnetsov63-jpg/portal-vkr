@@ -91,6 +91,9 @@ export function SettingsSection() {
                 <div className={styles.ctl}>
                   <button
                     className={`${primitives.toggle} ${densityCompact ? primitives.toggleOn : ""}`}
+                    data-guide="settings-density"
+                    aria-label="Плотность таблиц"
+                    aria-pressed={densityCompact}
                     onClick={toggleDensity}
                   />
                 </div>

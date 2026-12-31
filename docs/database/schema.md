@@ -1090,3 +1090,16 @@ TASK-010 перевёл раздел на реальные данные Supabase
 `quality_employees`, таблицы видимости, `project_demand_updates`,
 `marketing_workbook_rows` и `operations_roster` при следующей регенерации.
 Успех `tsc` сам по себе не подтверждает соответствие схемы.
+
+## Обучение пользователей
+
+Миграция 20261226120000 добавляет training_courses (текущая версия и JSON
+сценария), training_progress (learner, course, version, state) и
+training_departments (learner, department). Удаление учётной записи
+удаляет связанный прогресс и подразделение. На таблицах включён RLS,
+прямой доступ anon и authenticated закрыт. Единственная точка входа клиента —
+portal_training(op text, payload jsonb). Идентификатор сотрудника для load
+и save берётся из JWT. Права на чтение и редактирование проверяются
+по матрице. Операции list, publish, reset и department доступны только
+admin с просмотром и изменением users. Для report необходимы admin либо
+head и просмотр users. См. [инструкцию](../requirements/training.md).

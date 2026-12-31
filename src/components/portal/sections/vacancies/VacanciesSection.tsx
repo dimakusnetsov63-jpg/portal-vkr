@@ -101,7 +101,7 @@ export function VacanciesSection() {
             <div className={styles.toolbarHead}>
               <h3>Проекты</h3>
               {canEditVacancies && (
-                <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+                <Button variant="primary" size="sm" data-guide="vacancies-new" onClick={() => setModalOpen(true)}>
                   <Icon name="plus" size={14} />
                   Добавить
                 </Button>
@@ -112,7 +112,7 @@ export function VacanciesSection() {
               <input
                 type="text"
                 aria-label="Поиск по проектам"
-                placeholder="Найти проект…"
+                data-guide="vacancies-search" placeholder="Найти проект…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

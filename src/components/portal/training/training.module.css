@@ -1,0 +1,196 @@
+.layer,
+.shield {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  overflow: hidden;
+}
+.layer[open] {
+  display: grid;
+  place-items: center;
+}
+.layer:has([data-waiting]) {
+  background: #08132655;
+}
+.layer [data-waiting] {
+  visibility: hidden;
+}
+.layer::backdrop {
+  background: transparent;
+}
+.ring {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px #081326a8;
+  pointer-events: none;
+  transition: all 0.18s ease;
+}
+.ring[hidden] + div {
+  box-shadow: 0 0 0 9999px #08132699;
+}
+.card,
+.wide {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(392px, calc(100vw - 16px));
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  max-height: min(70dvh, 640px);
+  overflow: auto;
+  outline: none;
+  box-shadow: 0 16px 64px #04132642;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.wide {
+  width: min(1040px, 96vw);
+  max-height: 92dvh;
+}
+.card h2,
+.wide h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 14px 0;
+}
+.card p,
+.wide p {
+  margin: 12px 0;
+  color: var(--text-2);
+}
+.layer button,
+.shield button,
+.help {
+  font: inherit;
+  cursor: pointer;
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 7px 11px;
+}
+.help {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.layer button:hover,
+.help:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+.layer button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.layer .primary {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+  font-weight: 600;
+}
+.layer .primary:hover {
+  background: var(--accent-hover);
+}
+.layer .link {
+  border: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  padding: 5px;
+}
+.row,
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.bar {
+  justify-content: space-between;
+  margin: 0;
+}
+.menu {
+  display: grid;
+  gap: 7px;
+}
+.menu button {
+  text-align: left;
+}
+.layer progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 10px;
+}
+.layer :is(input:not([type="checkbox"]), select, textarea) {
+  padding: 8px;
+  background: var(--bg);
+  color: inherit;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+.layer textarea {
+  display: block;
+  width: 100%;
+  min-height: 75px;
+}
+.layer fieldset {
+  margin: 12px 0;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.layer :is(video, img) {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+}
+.layer table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.layer :is(td, th) {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.shield {
+  z-index: 2147483647;
+  cursor: help;
+  background: #08132622;
+  text-align: center;
+  padding-top: 12px;
+}
+.shield button {
+  box-shadow: 0 3px 16px #0003;
+}
+@media (max-width: 680px) {
+  .help {
+    padding: 6px;
+  }
+  .help span {
+    display: none;
+  }
+  .card {
+    padding: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    transition: none;
+  }
+}

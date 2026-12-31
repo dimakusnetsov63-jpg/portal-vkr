@@ -180,7 +180,7 @@ export function AddressesSection() {
             <Icon name="search" size={16} />
             <input
               type="text"
-              placeholder="Поиск по адресу, метро, району, координатору"
+              data-guide="addresses-search" placeholder="Поиск по адресу, метро, району, координатору"
               value={filters.search}
               onChange={(e) => setFilter("search", e.target.value)}
             />
@@ -284,17 +284,17 @@ export function AddressesSection() {
             ))}
           </select>
 
-          <Button variant="ghost" size="sm" onClick={resetFilters}>
+          <Button variant="ghost" size="sm" data-guide="addresses-clear" onClick={resetFilters}>
             Сбросить
           </Button>
           <div className={primitives.spacer} />
           {canImport && (
-            <Button size="sm" onClick={() => setImportModalOpen(true)}>
+            <Button size="sm" data-guide="addresses-import" onClick={() => setImportModalOpen(true)}>
               <Icon name="download" size={14} />
               Загрузить потребность
             </Button>
           )}
-          <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+          <Button variant="primary" size="sm" data-guide="addresses-new" onClick={() => setModalOpen(true)}>
             <Icon name="plus" size={14} />
             Добавить адрес
           </Button>

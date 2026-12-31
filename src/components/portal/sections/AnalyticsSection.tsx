@@ -10,8 +10,8 @@ export function AnalyticsSection() {
   const [planning, setPlanning] = useState(false);
   return <div className={css.wrap}>
     <nav className={css.tools} aria-label="Аналитика Лавки">
-      <button aria-pressed={!planning} onClick={() => setPlanning(false)}>Аналитика Лавки</button>
-      <button aria-pressed={planning} onClick={() => setPlanning(true)}>Прогнозирование потребности</button>
+      <button data-guide="analytics-map" aria-pressed={!planning} onClick={() => setPlanning(false)}>Аналитика Лавки</button>
+      <button data-guide="analytics-forecast" aria-pressed={planning} onClick={() => setPlanning(true)}>Прогнозирование потребности</button>
     </nav>
     {planning ? <Forecast /> : <LavkaMap />}
   </div>;

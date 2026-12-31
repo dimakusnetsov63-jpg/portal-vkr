@@ -7,6 +7,7 @@ import type { PortalAuthDatabase } from "./portalAuth.types";
 type PortalDatabase = Database & {
   public: {
     Functions: {
+      portal_training: { Args: { op: string; payload: import("./database.types").Json }; Returns: import("./database.types").Json };
       revert_staffing_demand_import: {
         Args: { p_import_id: string };
         Returns: undefined;

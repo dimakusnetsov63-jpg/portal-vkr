@@ -96,7 +96,7 @@ export function RatesSection() {
             <Icon name="search" size={16} />
             <input
               type="text"
-              placeholder="Поиск по должности, проекту, городу, юр. лицу"
+              data-guide="rates-search" placeholder="Поиск по должности, проекту, городу, юр. лицу"
               value={filters.search}
               onChange={(e) => setFilter("search", e.target.value)}
             />
@@ -165,11 +165,11 @@ export function RatesSection() {
             ))}
           </select>
 
-          <Button variant="ghost" size="sm" onClick={resetFilters}>
+          <Button variant="ghost" size="sm" data-guide="rates-clear" onClick={resetFilters}>
             Сбросить
           </Button>
           <div className={primitives.spacer} />
-          <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+          <Button variant="primary" size="sm" data-guide="rates-new" onClick={() => setModalOpen(true)}>
             <Icon name="plus" size={14} />
             Добавить ставку
           </Button>

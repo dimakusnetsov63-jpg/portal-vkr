@@ -381,7 +381,7 @@ export function KnowledgeSection() {
             </p>
           </div>
           {editAllowed && (
-            <Button onClick={() => startEdit()} variant="primary">
+            <Button data-guide="knowledge-new" onClick={() => startEdit()} variant="primary">
               <Icon name="plus" size={16} />
               Добавить материал
             </Button>
@@ -390,7 +390,7 @@ export function KnowledgeSection() {
             <Icon name="search" />
             <input
               aria-label="Поиск в базе знаний"
-              placeholder="Найти скрипт, правило, вопрос…"
+              data-guide="knowledge-search" placeholder="Найти скрипт, правило, вопрос…"
               value={q}
               maxLength={500}
               onChange={(e) => {

@@ -60,12 +60,12 @@ export function MarketingSection(){
  return <section className={styles.wrap}>
   <header className={styles.heading}><div><h2>Отчёт по лидам · 2026</h2><p>Данные отчёта сохранены в базе портала</p></div><span className={styles.badge}>11 листов</span></header>
   <div className={styles.toolbar}>
-   <label>Лист<select value={sheet} onChange={e=>{setSheet(e.target.value);setPage(0);setBusy(true);}}>
+   <label>Лист<select data-guide="marketing-sheet" aria-label="Лист отчёта" value={sheet} onChange={e=>{setSheet(e.target.value);setPage(0);setBusy(true);}}>
     {(report?.sheets||["01.2026","02.2026","03.2026","04.2026","05.2026","06.2026","07.2026","08.2026","09.2026","10.2026","data"]).map(s=><option key={s}>{s}</option>)}
    </select></label>
-   <label className={styles.search}>Поиск по листу<input value={query} placeholder="Вакансия или город" onChange={e=>{setQuery(e.target.value);setPage(0);setBusy(true);}}/></label>
+   <label className={styles.search}>Поиск по листу<input value={query} data-guide="marketing-search" aria-label="Поиск по листу" placeholder="Вакансия или город" onChange={e=>{setQuery(e.target.value);setPage(0);setBusy(true);}}/></label>
    <button onClick={()=>{setQuery("");setPage(0);}}>Сбросить</button>
-   <button onClick={()=>setShowEmpty(v=>!v)}>{showEmpty?"Скрыть пустые строки":"Показать пустые строки"}</button>
+   <button data-guide="marketing-empty" onClick={()=>setShowEmpty(v=>!v)}>{showEmpty?"Скрыть пустые строки":"Показать пустые строки"}</button>
   </div>
   {error?<div role="alert" className={styles.notice}>{error} <button onClick={()=>setRetry(r=>r+1)}>Повторить</button></div>:busy?<p role="status" className={styles.notice}>Загрузка таблицы…</p>:report&&<>
    <div className={styles.meta}><span>{report.source} · лист {report.sheet} · {report.total.toLocaleString("ru-RU")} строк</span>{report.errors>0&&<span>В исходном листе есть ошибки Excel — они сохранены как в файле.</span>}</div>
