@@ -1093,7 +1093,7 @@ TASK-010 перевёл раздел на реальные данные Supabase
 
 ## Обучение пользователей
 
-Миграция 20261226120000 добавляет training_courses (текущая версия и JSON
+Миграция 20261231174104 добавляет training_courses (текущая версия и JSON
 сценария), training_progress (learner, course, version, state) и
 training_departments (learner, department). Удаление учётной записи
 удаляет связанный прогресс и подразделение. На таблицах включён RLS,
