@@ -278,3 +278,11 @@ npx supabase db query --linked "select p.proname, array_agg(a.rolname) from pg_p
 используют `has_function_privilege`. Для таблиц применяется
 [`verify-grants.sql`](../../scripts/verify-grants.sql) по
 [регламенту SEC-3](migrations.md).
+
+## Обучение
+
+На training_courses, training_progress и training_departments включён RLS.
+Роли anon и authenticated не имеют прямых прав на таблицы. Для authenticated
+доступен только вызов portal_training с проверкой роли и матрицы разделов.
+Служебная роль service_role получает SELECT, INSERT, UPDATE и DELETE
+по модели SEC-3. Реестр прав проверяется через scripts/verify-grants.sql.

@@ -30,6 +30,10 @@ declare
     'quality_review_scores',   'SELECT',
     -- Справочник обслуживает триггер сохранения проверки.
     'quality_employees',       '',
+    -- Обучение доступно пользователям только через portal_training.
+    'training_courses',        '',
+    'training_progress',       '',
+    'training_departments',    '',
     'addresses',               'INSERT,SELECT,UPDATE',
     'candidates',              'INSERT,SELECT,UPDATE',
     'candidate_list_options',  'INSERT,SELECT,UPDATE',
